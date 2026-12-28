@@ -10,6 +10,12 @@
   <a href="docs/readme/README.zh-CN.md">简体中文</a>
 </p>
 
+## FreeBSD amd64
+
+[Download the community build](https://github.com/GravityRyu/nsgo-hando/releases/tag/freebsd-0.2026.2-1) for FreeBSD amd64 with GTK 4.14 or later. Quit any running copy of Hando, extract `Hando-0.2026.2-FreeBSD-amd64.tar.gz` into an empty directory, then run `./hando` there.
+
+See the [FreeBSD guide](freebsd/README.md) to rebuild or install Hando for your user account. The release badge and installation commands below refer to upstream packages for other platforms.
+
 <p align="center">
   <a href="https://github.com/nsgo-dev/nsgo-hando/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/nsgo-dev/nsgo-hando"></a>
   <a href="https://nsgo.dev/hando/docs/"><img alt="Docs" src="https://img.shields.io/badge/docs-nsgo.dev%2Fhando-0969da"></a>

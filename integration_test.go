@@ -147,6 +147,14 @@ func seededStorage(port int, dir string) map[string]string {
 	return map[string]string{"settings": string(data)}
 }
 
+// Native test hosts use a manual clock. WaitFor can see an overlay's
+// nodes while its first frame is still transparent and ignores clicks.
+func enterOverlay(app *nsgotest.App) {
+	if nsgotest.Target() != "" {
+		app.Advance(50 * time.Millisecond)
+	}
+}
+
 func TestSendMessageToPeer(t *testing.T) {
 	port := freePort(t)
 	dir := t.TempDir()
@@ -164,6 +172,7 @@ func TestSendMessageToPeer(t *testing.T) {
 
 	app.Press("id:device-" + shortFingerprint(p.fingerprint))
 	app.WaitFor("id:send-dialog", 2*time.Second)
+	enterOverlay(app)
 	app.Type("id:send-message", "Hello from the test")
 	app.Press("id:send-submit")
 
@@ -200,7 +209,10 @@ func TestReceiveFileFromPeer(t *testing.T) {
 
 	content := []byte("sent from the phone")
 	file := localsend.File{ID: "r1", FileName: "from-phone.txt", Size: int64(len(content)), FileType: "text/plain"}
-	body, _ := json.Marshal(localsend.PrepareUploadRequest{Info: p.self(), Files: map[string]localsend.File{file.ID: file}})
+	skipped := localsend.File{ID: "r2", FileName: "skip.txt", Size: 1, FileType: "text/plain"}
+	body, _ := json.Marshal(localsend.PrepareUploadRequest{Info: p.self(), Files: map[string]localsend.File{
+		file.ID: file, skipped.ID: skipped,
+	}})
 	type answer struct {
 		response localsend.PrepareUploadResponse
 		err      error
@@ -227,9 +239,12 @@ func TestReceiveFileFromPeer(t *testing.T) {
 	}()
 
 	app.WaitFor("id:incoming-dialog", 5*time.Second)
+	enterOverlay(app)
+	app.Press("id:incoming-file-r2 >> id:incoming-check")
 	app.Press("id:incoming-accept")
 	// A toast shown from the closing dialog still closes.
 	app.WaitFor("id:toast-1", 5*time.Second)
+	enterOverlay(app)
 	app.Press("id:toast-1-close")
 	app.Advance(time.Second)
 	if app.Exists("id:toast-1") {
@@ -243,6 +258,9 @@ func TestReceiveFileFromPeer(t *testing.T) {
 	}
 	if a.err != nil {
 		t.Fatal(a.err)
+	}
+	if len(a.response.Files) != 1 {
+		t.Fatalf("got %d upload tokens, want only the checked file", len(a.response.Files))
 	}
 	token := a.response.Files["r1"]
 	if token == "" {

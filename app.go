@@ -334,6 +334,14 @@ func (a *app) loadSettings(cx *core.Scope) settings {
 	return s
 }
 
+// NSGo reports the shared GTK backend as OSLinux on both systems.
+func gtkSystem() string {
+	if runtime.GOOS == "freebsd" {
+		return "FreeBSD"
+	}
+	return "Linux"
+}
+
 // defaultAlias names this device before the user chooses one.
 func defaultAlias(cx *core.Scope) string {
 	switch cx.Env().OS() {
@@ -342,7 +350,7 @@ func defaultAlias(cx *core.Scope) string {
 	case core.OSWindows:
 		return "My PC"
 	case core.OSLinux:
-		return "My Linux"
+		return "My " + gtkSystem()
 	case core.OSIOS:
 		return "My iPhone"
 	case core.OSAndroid:
@@ -364,7 +372,7 @@ func deviceProfile(cx *core.Scope) (string, localsend.DeviceType) {
 	case core.OSWindows:
 		return "Windows", localsend.DeviceDesktop
 	case core.OSLinux:
-		return "Linux", localsend.DeviceDesktop
+		return gtkSystem(), localsend.DeviceDesktop
 	case core.OSIOS:
 		return "iOS", localsend.DeviceMobile
 	case core.OSAndroid:

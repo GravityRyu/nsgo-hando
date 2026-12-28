@@ -225,10 +225,15 @@ func PlanReceiveIn(folder Folder, files []File, reserved map[string]bool) ([]Rec
 			rel = "file-" + f.ID
 		}
 		rel, err = uniqueName(rel, func(candidate string) (bool, error) {
-			if reserved[strings.ToLower(candidate)] {
+			key := strings.ToLower(candidate)
+			if reserved[key] {
 				return false, nil
 			}
 			_, err := folder.Stat(candidate)
+			if err == nil {
+				// A later file may spell this occupied name with different case.
+				reserved[key] = true
+			}
 			return freeName(err)
 		})
 		if err != nil {

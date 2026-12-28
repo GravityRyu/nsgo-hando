@@ -178,8 +178,9 @@ func (a *app) acceptIncoming() {
 	if inc == nil {
 		return
 	}
+	ids := a.selectedIncomingIDs()
 	a.incoming.Set(nil)
-	a.acceptIncomingRequest(inc.Req, a.selectedIncomingIDs())
+	a.acceptIncomingRequest(inc.Req, ids)
 }
 
 // declineIncoming rejects the open request.

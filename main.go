@@ -1,6 +1,6 @@
 // Command hando is a file sharing app on NSGo: nearby devices found over
 // multicast, files sent and received over the LocalSend protocol, and one
-// app on macOS, Windows, Linux, iOS and Android.
+// app on macOS, Windows, Linux, FreeBSD, iOS and Android.
 package main
 
 import (

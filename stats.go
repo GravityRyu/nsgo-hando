@@ -139,7 +139,7 @@ func statsAgent(os core.OS) string {
 	platforms := map[core.OS]string{
 		core.OSMacOS:   "Macintosh; Intel Mac OS X 10_15_7",
 		core.OSWindows: "Windows NT 10.0; Win64; x64",
-		core.OSLinux:   "X11; Linux x86_64",
+		core.OSLinux:   "X11; " + gtkSystem() + " x86_64",
 		core.OSIOS:     "iPhone; CPU iPhone OS 18_0 like Mac OS X",
 		core.OSAndroid: "Linux; Android 15",
 	}

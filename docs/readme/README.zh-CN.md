@@ -10,6 +10,12 @@
   <strong>简体中文</strong>
 </p>
 
+## FreeBSD amd64
+
+[下载 FreeBSD amd64 社区版](https://github.com/GravityRyu/nsgo-hando/releases/tag/freebsd-0.2026.2-1)，需要 GTK 4.14 或更高版本。请先退出正在运行的 Hando，把 `Hando-0.2026.2-FreeBSD-amd64.tar.gz` 解压到空目录，再进入该目录运行 `./hando`。
+
+如需重新编译或仅为当前用户安装，请参阅 [FreeBSD 指南](../../freebsd/README.md)。下方的版本徽章和安装命令指向上游为其他平台提供的软件包。
+
 <p align="center">
   <a href="https://github.com/nsgo-dev/nsgo-hando/releases/latest"><img alt="版本" src="https://img.shields.io/github/v/release/nsgo-dev/nsgo-hando"></a>
   <a href="https://nsgo.dev/zh/hando/docs/"><img alt="文档" src="https://img.shields.io/badge/%E6%96%87%E6%A1%A3-nsgo.dev%2Fhando-0969da"></a>
