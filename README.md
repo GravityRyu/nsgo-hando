@@ -47,6 +47,8 @@ See the [FreeBSD guide](freebsd/README.md) to rebuild or install Hando for your 
 - Encrypts transfers with mutual TLS pinned to the chosen device, with plain HTTP for older setups.
 - Asks before receiving, or accepts favorites at once with Quick Save.
 - Verifies checksums and keeps a receive PIN, a chosen receive folder and transfer history.
+- On Android, set separate folders for choosing files and saving received files.
+- Follow your Android system colors or keep Hando green. Choose light or dark mode independently.
 - Fits desktops and phones, in light and dark, in English and Simplified Chinese.
 
 ## Install
@@ -74,12 +76,16 @@ The [user guide](https://nsgo.dev/hando/docs/) covers installing on each platfor
 
 ## Development
 
-Hando needs Go 1.27.5 or later. Apple targets need Xcode, and Android needs the Android SDK's platform-tools.
+Hando needs Go 1.27.5 or later. Apple targets need Xcode. For Android, set `ANDROID_HOME` to an SDK with Platform 36, Build Tools 36 or later and platform-tools. Install Git and JDK 17 or later.
+
+Use the wrapper below for builds that include Android. It rebuilds NSGo 0.7.0 in a temporary workspace so the system picker honors the starting folder. Use `sh android/nsgo.sh` for Android tests and development as well.
 
 ```sh
 go tool nsgo dev                    # run on this machine
 go tool nsgo test                   # headless tests
-go tool nsgo build                  # build every target into dist/
+sh android/nsgo.sh build            # build every target into dist/
+sh android/nsgo.sh build -target android_arm64 -channel none
+sh android/nsgo.sh test -target android -run TestScreenshot
 go tool nsgo test -target macos     # run the tests in native windows
 go tool nsgo dev -target ios_simulator
 ```

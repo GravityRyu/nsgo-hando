@@ -1,0 +1,64 @@
+diff --git a/internal/platform/android/android.go b/internal/platform/android/android.go
+index 03010fa..4c716bf 100644
+--- a/internal/platform/android/android.go
++++ b/internal/platform/android/android.go
+@@ -3052,2 +3052,3 @@ func encodeBatchFull(w *writer, b *driver.MountBatch, first, sendScrollTarget, s
+                         }
++			w.str(it.Files().Start)
+                 case driver.ItemPickDirectories:
+@@ -3062,2 +3063,3 @@ func encodeBatchFull(w *writer, b *driver.MountBatch, first, sendScrollTarget, s
+                         w.u32(flags)
++			w.str(it.Directories().Start)
+                 case driver.ItemSaveFile:
+diff --git a/internal/platform/android/java/dev/oneo/nsgo/NsgoView.java b/internal/platform/android/java/dev/oneo/nsgo/NsgoView.java
+index 8356ab3..3252d37 100644
+--- a/internal/platform/android/java/dev/oneo/nsgo/NsgoView.java
++++ b/internal/platform/android/java/dev/oneo/nsgo/NsgoView.java
+@@ -5279,3 +5279,4 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
+                 for (int i = 0; i < types.length; i++) types[i] = Protocol.readString(in);
+-                startDocuments(new Services.Documents(count, limit, null, false), a -> Services.startFiles(a, limit, types));
++                String initial = Protocol.readString(in);
++                startDocuments(new Services.Documents(count, limit, null, false), a -> Services.startFiles(a, limit, types, initial));
+                 break;
+@@ -5287,3 +5288,4 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
+                 boolean persist = (flags & Protocol.PICK_DIR_PERSIST) != 0, write = (flags & Protocol.PICK_DIR_WRITE) != 0;
+-                startDocuments(new Services.Documents(count, 1, null, true, persist, write), a -> Services.startFolder(a, persist, write));
++                String initial = Protocol.readString(in);
++                startDocuments(new Services.Documents(count, 1, null, true, persist, write), a -> Services.startFolder(a, persist, write, initial));
+                 break;
+diff --git a/internal/platform/android/java/dev/oneo/nsgo/Services.java b/internal/platform/android/java/dev/oneo/nsgo/Services.java
+index f715730..5d29208 100644
+--- a/internal/platform/android/java/dev/oneo/nsgo/Services.java
++++ b/internal/platform/android/java/dev/oneo/nsgo/Services.java
+@@ -554,4 +554,5 @@ final class Services {
+      */
+-    static boolean startFiles(Activity activity, int limit, String[] types) {
++    static boolean startFiles(Activity activity, int limit, String[] types, String initial) {
+         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
++        initialFolder(intent, initial);
+         intent.addCategory(Intent.CATEGORY_OPENABLE);
+@@ -565,3 +566,3 @@ final class Services {
+     static boolean startFolder(Activity activity) {
+-        return startFolder(activity, false, false);
++        return startFolder(activity, false, false, "");
+     }
+@@ -569,4 +570,5 @@ final class Services {
+     /** Starts the documents UI to pick a folder, requesting a persistable grant when persist is set, which writes too when write is. */
+-    static boolean startFolder(Activity activity, boolean persist, boolean write) {
++    static boolean startFolder(Activity activity, boolean persist, boolean write, String initial) {
+         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
++        initialFolder(intent, initial);
+         if (persist || write) {
+@@ -579,2 +581,12 @@ final class Services {
+
++    // EXTRA_INITIAL_URI expects the tree's root document, not the bare grant URI.
++    private static void initialFolder(Intent intent, String initial) {
++        if (!initial.startsWith("content://")) return;
++        Uri tree = Uri.parse(initial);
++        if (DocumentsContract.isTreeUri(tree) && tree.getAuthority() != null) {
++            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
++                    DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)));
++        }
++    }
++
+     /** Whether the picker's answer data grants writing into the tree it picked. */

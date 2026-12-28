@@ -66,12 +66,14 @@ var Parameters = map[string][]string{
 	"RemoveFile":       {"name"},
 	"IncomingFrom":     {"name"},
 	"IncomingDetail":   {"count", "size"},
+	"SelectedCount":    {"selected", "total"},
 	"PinDescription":   {"name"},
 	"Waiting":          {"name"},
 	"TransferSent":     {"name"},
 	"TransferReceived": {"name"},
 	"TransferError":    {"name", "error_"},
 	"ServerRunning":    {"address"},
+	"ServerReady":      {"port"},
 	"SavedTo":          {"path"},
 }
 
@@ -87,12 +89,14 @@ type Translation struct {
 	RemoveFile       func(name string) string
 	IncomingFrom     func(name string) string
 	IncomingDetail   func(count int, size string) string
+	SelectedCount    func(selected string, total string) string
 	PinDescription   func(name string) string
 	Waiting          func(name string) string
 	TransferSent     func(name string) string
 	TransferReceived func(name string) string
 	TransferError    func(name string, error_ string) string
 	ServerRunning    func(address string) string
+	ServerReady      func(port string) string
 	SavedTo          func(path string) string
 }
 
@@ -121,6 +125,9 @@ const (
 	textSend
 	textChooseFiles
 	textChooseFolder
+	textSendFilesLabel
+	textSendFolderLabel
+	textScanningFolder
 	textAddMessage
 	textMessagePlaceholder
 	textNoFilesYet
@@ -166,14 +173,22 @@ const (
 	textSettingsNetwork
 	textSettingsNetworkDetail
 	textPort
+	textPortInvalid
 	textPortDetail
 	textEncryption
 	textEncryptionDetail
 	textEncryptionOn
 	textEncryptionOff
 	textPin
+	textPinEnabled
 	textPinDetail
 	textReceivePinPlaceholder
+	textSettingsFolders
+	textSendFolder
+	textSendFolderDefault
+	textResetSendFolder
+	textResetReceiveFolder
+	textSendFolderLost
 	textSettingsReceiving
 	textSettingsReceivingDetail
 	textQuickSave
@@ -187,6 +202,9 @@ const (
 	textSettingsAppearance
 	textSettingsAppearanceDetail
 	textTheme
+	textColorMode
+	textDynamicColor
+	textDynamicColorDetail
 	textThemeSystem
 	textThemeLight
 	textThemeDark
@@ -265,6 +283,9 @@ var keyOfText = [numTexts]string{
 	"send",
 	"chooseFiles",
 	"chooseFolder",
+	"sendFilesLabel",
+	"sendFolderLabel",
+	"scanningFolder",
 	"addMessage",
 	"messagePlaceholder",
 	"noFilesYet",
@@ -310,14 +331,22 @@ var keyOfText = [numTexts]string{
 	"settingsNetwork",
 	"settingsNetworkDetail",
 	"port",
+	"portInvalid",
 	"portDetail",
 	"encryption",
 	"encryptionDetail",
 	"encryptionOn",
 	"encryptionOff",
 	"pin",
+	"pinEnabled",
 	"pinDetail",
 	"receivePinPlaceholder",
+	"settingsFolders",
+	"sendFolder",
+	"sendFolderDefault",
+	"resetSendFolder",
+	"resetReceiveFolder",
+	"sendFolderLost",
 	"settingsReceiving",
 	"settingsReceivingDetail",
 	"quickSave",
@@ -331,6 +360,9 @@ var keyOfText = [numTexts]string{
 	"settingsAppearance",
 	"settingsAppearanceDetail",
 	"theme",
+	"colorMode",
+	"dynamicColor",
+	"dynamicColorDetail",
 	"themeSystem",
 	"themeLight",
 	"themeDark",
@@ -387,31 +419,33 @@ var keyOfText = [numTexts]string{
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("HandoPrivate file sharing on your local networkNearbyTransfersSettingsNearby devicesTransfersSettingsThis deviceYouOnlineOfflineNo devices nearbyMake sure the other device is on the same Wi-Fi and has Hando or LocalSend open.RefreshSearching the local network…SendChoose filesChoose folderMessageWrite a message…No files chosen yetChoose files or a folder, or write a message.Release to add the filesChoose a device to send the dropped files to.RemoveClearCancelAcceptDeclineIncoming filesAccept the transfer?No files selected.Accept selectedEnter PINPINThat PIN was not accepted.WaitingTransferringReceivingSendingCompressingCompletedFailedCancelledDeclinedThe received folder could not be compressed.No transfers yetFiles you send or receive show here with their progress.In progressHistoryClear historyIdentityThe name nearby devices see.Device nameMy deviceDevice typeDesktopMobileWebServerNetworkWhere other devices reach this one.PortLocalSend devices use 53317 by default. Both devices must use the same port.EncryptionHTTPS encrypts transfers. Turn it off to work with older setups.On (HTTPS)Off (HTTP)Receive PINAsk senders for this PIN before they can send files. Leave empty for none.NoneReceivingWhere and how received files are saved.Quick saveAccept files from favorite devices without asking.Save received files toApp folderChoose…Use defaultVerify checksumsReject a file whose SHA-256 does not match what the sender offered.AppearanceHow the app looks and speaks.AppearanceFollow systemLightDarkLanguageFollow systemEnglish简体中文PrivacySend usage statisticsSend which pages are opened and for how long, with no personal data, devices or files, to help improve Hando.AboutLocalSend protocolVersionFingerprintThe receiver could not startReceiver is offApplySavedFavoriteRemove favoriteFavoritesDevicesActivityAppHistory clearedSearching the local network…The receiver asked for a PIN.The receiver is busy with another transfer.The receiver declined the transfer.The receiver needs none of the files.The transfer was cancelled.SettingsToggle sidebarCloseRetryMessageText messageA native file sharing app built with NSGo, compatible with LocalSend.OpenShareOpen folderLocal networkResize sidebarThat folder cannot be used on this platform.Hando can no longer save to the chosen folder. Choose it again in Settings.Browser buildReceiving and device discovery need native sockets. Use the desktop, iOS or Android app to move files.Settings…Check for Updates…EditViewWindowShow Sidebar",
+var textsEn = i18n.NewTexts("HandoPrivate file sharing on your local networkNearbyTransfersSettingsNearby devicesTransfersSettingsThis deviceYouOnlineOfflineNo devices nearbyMake sure the other device is on the same Wi-Fi and has Hando or LocalSend open.RefreshSearching the local network…SendChoose filesChoose folderFilesFolderReading folder…MessageWrite a message…No files chosen yetChoose files or a folder, or write a message.Release to add the filesChoose a device to send the dropped files to.RemoveClearCancelAcceptDeclineIncoming filesAccept the transfer?No files selected.Accept selectedEnter PINPINThat PIN was not accepted.WaitingTransferringReceivingSendingCompressingCompletedFailedCancelledDeclinedThe received folder could not be compressed.No transfers yetFiles you send or receive show here with their progress.In progressHistoryClear historyIdentityThe name nearby devices see.Device nameMy deviceDevice typeDesktopMobileWebServerNetworkWhere other devices reach this one.PortEnter a port from 1 to 65535.LocalSend devices use 53317 by default. Both devices must use the same port.EncryptionHTTPS encrypts transfers. Turn it off to work with older setups.On (HTTPS)Off (HTTP)Receive PINPIN requiredAsk senders for this PIN before they can send files. Leave empty for none.NoneFoldersChoose files fromSystem defaultReset send folderReset receive folderHando can no longer open this folder. Choose it again in Settings.ReceivingWhere and how received files are saved.Quick saveAccept files from favorite devices without asking.Save received files toApp folderChoose…Use defaultVerify checksumsReject a file whose SHA-256 does not match what the sender offered.AppearanceHow the app looks and speaks.AppearanceThemeDynamic colorUse system colorsFollow systemLightDarkLanguageFollow systemEnglish简体中文PrivacySend usage statisticsSend which pages are opened and for how long, with no personal data, devices or files, to help improve Hando.AboutLocalSend protocolVersionFingerprintThe receiver could not startReceiver is offApplySavedFavoriteRemove favoriteFavoritesDevicesActivityAppHistory clearedSearching the local network…The receiver asked for a PIN.The receiver is busy with another transfer.The receiver declined the transfer.The receiver needs none of the files.The transfer was cancelled.SettingsToggle sidebarCloseRetryMessageText messageA native file sharing app built with NSGo, compatible with LocalSend.OpenShareOpen folderLocal networkResize sidebarThat folder cannot be used on this platform.Hando can no longer save to the chosen folder. Choose it again in Settings.Browser buildReceiving and device discovery need native sockets. Use the desktop, iOS or Android app to move files.Settings…Check for Updates…EditViewWindowShow Sidebar",
 	[]uint16{
 		5, 42, 6, 9, 8, 14, 9, 8, 11, 3, 6, 7, 17, 80, 7, 30,
-		4, 12, 13, 7, 18, 19, 45, 24, 45, 6, 5, 6, 6, 7, 14, 20,
-		18, 15, 9, 3, 26, 7, 12, 9, 7, 11, 9, 6, 9, 8, 44, 16,
-		56, 11, 7, 13, 8, 28, 11, 9, 11, 7, 6, 3, 6, 7, 35, 4,
-		76, 10, 64, 10, 10, 11, 74, 4, 9, 39, 10, 50, 22, 10, 9, 11,
-		16, 67, 10, 29, 10, 13, 5, 4, 8, 13, 7, 12, 7, 21, 109, 5,
-		18, 7, 11, 28, 15, 5, 5, 8, 15, 9, 7, 8, 3, 15, 30, 29,
-		43, 35, 37, 27, 8, 14, 5, 5, 7, 12, 69, 4, 5, 11, 13, 14,
-		44, 75, 13, 102, 11, 20, 4, 4, 6, 12,
+		4, 12, 13, 5, 6, 17, 7, 18, 19, 45, 24, 45, 6, 5, 6, 6,
+		7, 14, 20, 18, 15, 9, 3, 26, 7, 12, 9, 7, 11, 9, 6, 9,
+		8, 44, 16, 56, 11, 7, 13, 8, 28, 11, 9, 11, 7, 6, 3, 6,
+		7, 35, 4, 29, 76, 10, 64, 10, 10, 11, 12, 74, 4, 7, 17, 14,
+		17, 20, 66, 9, 39, 10, 50, 22, 10, 9, 11, 16, 67, 10, 29, 10,
+		5, 13, 17, 13, 5, 4, 8, 13, 7, 12, 7, 21, 109, 5, 18, 7,
+		11, 28, 15, 5, 5, 8, 15, 9, 7, 8, 3, 15, 30, 29, 43, 35,
+		37, 27, 8, 14, 5, 5, 7, 12, 69, 4, 5, 11, 13, 14, 44, 75,
+		13, 102, 11, 20, 4, 4, 6, 12,
 	})
 
 // textsZhHans are the messages without arguments in zh-Hans.
-var textsZhHans = i18n.NewTexts("Hando在局域网内私密地传输文件附近传输设置附近设备传输设置本机你在线离线附近没有设备请确认另一台设备连接了同一个 Wi-Fi，并已打开 Hando 或 LocalSend。刷新正在搜索局域网…发送选择文件选择文件夹文字消息写一条消息…还没有选择文件选择文件或文件夹，也可以写一条消息。松开以添加这些文件选择一台设备来发送拖入的文件。移除清空取消接收拒绝收到文件接收这次传输吗？没有选择文件。接收所选文件输入 PINPINPIN 不正确。等待中传输中接收中发送中正在压缩已完成失败已取消已拒绝无法压缩接收到的文件夹。还没有传输你发送或接收的文件会在这里显示进度。进行中历史记录清空历史记录设备身份附近设备看到的名称。设备名称我的设备设备类型桌面设备移动设备网页服务器网络其他设备连接本机的方式。端口LocalSend 设备默认使用 53317。两台设备必须使用相同端口。加密HTTPS 会加密传输。关闭后可兼容较旧的设置。开启（HTTPS）关闭（HTTP）接收 PIN发送方需要输入此 PIN 才能发送文件。留空表示不要求。无接收接收的文件保存在哪里，以及如何处理。快速保存自动接收收藏设备发来的文件，不再询问。接收文件保存到应用文件夹选择…使用默认文件夹校验文件收到文件的 SHA-256 与发送方不一致时拒绝该文件。外观应用的显示方式和语言。外观跟随系统浅色深色语言跟随系统English简体中文隐私发送使用统计发送打开了哪些页面及使用时长，不含个人信息、设备或文件，帮助改进 Hando。关于LocalSend 协议版本指纹接收服务无法启动接收服务未启动应用已保存收藏取消收藏收藏设备活动应用历史记录已清空正在搜索局域网…接收方要求输入 PIN。接收方正在处理另一次传输。接收方拒绝了这次传输。接收方不需要这些文件。传输已取消。设置显示或隐藏侧边栏关闭重试消息文字消息使用 NSGo 构建的原生文件互传应用，与 LocalSend 兼容。打开分享打开文件夹局域网调整侧边栏宽度此平台无法使用该文件夹。Hando 已无法保存到所选文件夹，请在设置中重新选择。网页版本接收文件与发现设备需要原生网络套接字。请使用桌面、iOS 或 Android 应用传输文件。设置…检查更新…编辑显示窗口显示侧边栏",
+var textsZhHans = i18n.NewTexts("Hando在局域网内私密地传输文件附近传输设置附近设备传输设置本机你在线离线附近没有设备请确认另一台设备连接了同一个 Wi-Fi，并已打开 Hando 或 LocalSend。刷新正在搜索局域网…发送选择文件选择文件夹文件文件夹正在读取文件夹…文字消息写一条消息…还没有选择文件选择文件或文件夹，也可以写一条消息。松开以添加这些文件选择一台设备来发送拖入的文件。移除清空取消接收拒绝收到文件接收这次传输吗？没有选择文件。接收所选文件输入 PINPINPIN 不正确。等待中传输中接收中发送中正在压缩已完成失败已取消已拒绝无法压缩接收到的文件夹。还没有传输你发送或接收的文件会在这里显示进度。进行中历史记录清空历史记录设备身份附近设备看到的名称。设备名称我的设备设备类型桌面设备移动设备网页服务器网络其他设备连接本机的方式。端口请输入 1 至 65535 之间的端口号。LocalSend 设备默认使用 53317。两台设备必须使用相同端口。加密HTTPS 会加密传输。关闭后可兼容较旧的设置。开启（HTTPS）关闭（HTTP）接收 PIN已设置发送方需要输入此 PIN 才能发送文件。留空表示不要求。无收发文件夹发送时从这里选择系统默认恢复默认发送文件夹恢复默认接收文件夹无法打开发送文件夹，请在设置中重新选择。接收接收的文件保存在哪里，以及如何处理。快速保存自动接收收藏设备发来的文件，不再询问。接收文件保存到应用文件夹选择…使用默认文件夹校验文件收到文件的 SHA-256 与发送方不一致时拒绝该文件。外观应用的显示方式和语言。外观主题模式动态取色跟随系统配色跟随系统浅色深色语言跟随系统English简体中文隐私发送使用统计发送打开了哪些页面及使用时长，不含个人信息、设备或文件，帮助改进 Hando。关于LocalSend 协议版本指纹接收服务无法启动接收服务未启动应用已保存收藏取消收藏收藏设备活动应用历史记录已清空正在搜索局域网…接收方要求输入 PIN。接收方正在处理另一次传输。接收方拒绝了这次传输。接收方不需要这些文件。传输已取消。设置显示或隐藏侧边栏关闭重试消息文字消息使用 NSGo 构建的原生文件互传应用，与 LocalSend 兼容。打开分享打开文件夹局域网调整侧边栏宽度此平台无法使用该文件夹。Hando 已无法保存到所选文件夹，请在设置中重新选择。网页版本接收文件与发现设备需要原生网络套接字。请使用桌面、iOS 或 Android 应用传输文件。设置…检查更新…编辑显示窗口显示侧边栏",
 	[]uint16{
 		5, 36, 6, 6, 6, 12, 6, 6, 6, 3, 6, 6, 18, 86, 6, 24,
-		6, 12, 15, 12, 18, 21, 54, 27, 45, 6, 6, 6, 6, 6, 12, 24,
-		21, 18, 10, 3, 16, 9, 9, 9, 9, 12, 9, 6, 9, 9, 36, 15,
-		54, 9, 12, 18, 12, 30, 12, 12, 12, 12, 12, 6, 9, 6, 36, 6,
-		76, 6, 60, 17, 16, 10, 74, 3, 6, 54, 12, 57, 21, 15, 9, 21,
-		12, 66, 6, 33, 6, 12, 6, 6, 6, 12, 7, 12, 6, 18, 105, 6,
-		16, 6, 6, 24, 21, 6, 9, 6, 12, 6, 6, 6, 6, 21, 24, 28,
-		39, 33, 33, 18, 6, 24, 6, 6, 6, 12, 71, 6, 6, 15, 9, 21,
-		36, 72, 12, 112, 9, 15, 6, 6, 6, 15,
+		6, 12, 15, 6, 9, 24, 12, 18, 21, 54, 27, 45, 6, 6, 6, 6,
+		6, 12, 24, 21, 18, 10, 3, 16, 9, 9, 9, 9, 12, 9, 6, 9,
+		9, 36, 15, 54, 9, 12, 18, 12, 30, 12, 12, 12, 12, 12, 6, 9,
+		6, 36, 6, 43, 76, 6, 60, 17, 16, 10, 9, 74, 3, 15, 24, 12,
+		27, 27, 60, 6, 54, 12, 57, 21, 15, 9, 21, 12, 66, 6, 33, 6,
+		12, 12, 18, 12, 6, 6, 6, 12, 7, 12, 6, 18, 105, 6, 16, 6,
+		6, 24, 21, 6, 9, 6, 12, 6, 6, 6, 6, 21, 24, 28, 39, 33,
+		33, 18, 6, 24, 6, 6, 6, 12, 71, 6, 6, 15, 9, 21, 36, 72,
+		12, 112, 9, 15, 6, 6, 6, 15,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -490,12 +524,14 @@ func init() {
 		i18n.MessageSpec{Key: "removeFile", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
 		i18n.MessageSpec{Key: "incomingFrom", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
 		i18n.MessageSpec{Key: "incomingDetail", Params: []i18n.Param{{Name: "count", Kind: i18n.ParamInt}, {Name: "size", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "selectedCount", Params: []i18n.Param{{Name: "selected", Kind: i18n.ParamString}, {Name: "total", Kind: i18n.ParamString}}},
 		i18n.MessageSpec{Key: "pinDescription", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
 		i18n.MessageSpec{Key: "waiting", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
 		i18n.MessageSpec{Key: "transferSent", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
 		i18n.MessageSpec{Key: "transferReceived", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
 		i18n.MessageSpec{Key: "transferError", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}, {Name: "error", Kind: i18n.ParamString}}},
 		i18n.MessageSpec{Key: "serverRunning", Params: []i18n.Param{{Name: "address", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "serverReady", Params: []i18n.Param{{Name: "port", Kind: i18n.ParamString}}},
 		i18n.MessageSpec{Key: "savedTo", Params: []i18n.Param{{Name: "path", Kind: i18n.ParamString}}},
 	)
 }
@@ -548,6 +584,9 @@ func Supply(lang string, t Translation) {
 	if t.IncomingDetail != nil {
 		s.IncomingDetail = t.IncomingDetail
 	}
+	if t.SelectedCount != nil {
+		s.SelectedCount = t.SelectedCount
+	}
 	if t.PinDescription != nil {
 		s.PinDescription = t.PinDescription
 	}
@@ -565,6 +604,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ServerRunning != nil {
 		s.ServerRunning = t.ServerRunning
+	}
+	if t.ServerReady != nil {
+		s.ServerReady = t.ServerReady
 	}
 	if t.SavedTo != nil {
 		s.SavedTo = t.SavedTo
@@ -829,6 +871,27 @@ func ChooseFolder(cx *core.Scope) string { return textFor(cx, textChooseFolder) 
 
 // ChooseFolder is the package's ChooseFolder in the language of msgs.
 func (msgs Messages) ChooseFolder() string { return msgs.text(textChooseFolder) }
+
+// SendFilesLabel says "Files"
+// in the language the app shows under cx.
+func SendFilesLabel(cx *core.Scope) string { return textFor(cx, textSendFilesLabel) }
+
+// SendFilesLabel is the package's SendFilesLabel in the language of msgs.
+func (msgs Messages) SendFilesLabel() string { return msgs.text(textSendFilesLabel) }
+
+// SendFolderLabel says "Folder"
+// in the language the app shows under cx.
+func SendFolderLabel(cx *core.Scope) string { return textFor(cx, textSendFolderLabel) }
+
+// SendFolderLabel is the package's SendFolderLabel in the language of msgs.
+func (msgs Messages) SendFolderLabel() string { return msgs.text(textSendFolderLabel) }
+
+// ScanningFolder says "Reading folder…"
+// in the language the app shows under cx.
+func ScanningFolder(cx *core.Scope) string { return textFor(cx, textScanningFolder) }
+
+// ScanningFolder is the package's ScanningFolder in the language of msgs.
+func (msgs Messages) ScanningFolder() string { return msgs.text(textScanningFolder) }
 
 // AddMessage says "Message"
 // in the language the app shows under cx.
@@ -1141,6 +1204,51 @@ func AcceptSelected(cx *core.Scope) string { return textFor(cx, textAcceptSelect
 
 // AcceptSelected is the package's AcceptSelected in the language of msgs.
 func (msgs Messages) AcceptSelected() string { return msgs.text(textAcceptSelected) }
+
+// SelectedCount says "{selected} of {total} selected"
+// in the language the app shows under cx.
+func SelectedCount(cx *core.Scope, selected string, total string) string {
+	return For(cx).SelectedCount(selected, total)
+}
+
+// SelectedCount is the package's SelectedCount in the language of msgs.
+func (msgs Messages) SelectedCount(selected string, total string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SelectedCount(selected, total))
+	}
+	s := supplied.Load()
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "selectedCount", selected, total); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SelectedCount; f != nil {
+					return f(selected, total)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "selectedCount", selected, total); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SelectedCount; f != nil {
+					return f(selected, total)
+				}
+			}
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(selected) + " of " + msgs.arg(total) + " selected"
+		case "zh-Hans":
+			return "已选 " + selected + " 项，共 " + total + " 项"
+		}
+	}
+}
 
 // PinTitle says "Enter PIN"
 // in the language the app shows under cx.
@@ -1569,6 +1677,13 @@ func Port(cx *core.Scope) string { return textFor(cx, textPort) }
 // Port is the package's Port in the language of msgs.
 func (msgs Messages) Port() string { return msgs.text(textPort) }
 
+// PortInvalid says "Enter a port from 1 to 65535."
+// in the language the app shows under cx.
+func PortInvalid(cx *core.Scope) string { return textFor(cx, textPortInvalid) }
+
+// PortInvalid is the package's PortInvalid in the language of msgs.
+func (msgs Messages) PortInvalid() string { return msgs.text(textPortInvalid) }
+
 // PortDetail says "LocalSend devices use 53317 by default. Both devices must use the same port."
 // in the language the app shows under cx.
 func PortDetail(cx *core.Scope) string { return textFor(cx, textPortDetail) }
@@ -1611,6 +1726,13 @@ func Pin(cx *core.Scope) string { return textFor(cx, textPin) }
 // Pin is the package's Pin in the language of msgs.
 func (msgs Messages) Pin() string { return msgs.text(textPin) }
 
+// PinEnabled says "PIN required"
+// in the language the app shows under cx.
+func PinEnabled(cx *core.Scope) string { return textFor(cx, textPinEnabled) }
+
+// PinEnabled is the package's PinEnabled in the language of msgs.
+func (msgs Messages) PinEnabled() string { return msgs.text(textPinEnabled) }
+
 // PinDetail says "Ask senders for this PIN before they can send files. Leave empty for none."
 // in the language the app shows under cx.
 func PinDetail(cx *core.Scope) string { return textFor(cx, textPinDetail) }
@@ -1624,6 +1746,48 @@ func ReceivePinPlaceholder(cx *core.Scope) string { return textFor(cx, textRecei
 
 // ReceivePinPlaceholder is the package's ReceivePinPlaceholder in the language of msgs.
 func (msgs Messages) ReceivePinPlaceholder() string { return msgs.text(textReceivePinPlaceholder) }
+
+// SettingsFolders says "Folders"
+// in the language the app shows under cx.
+func SettingsFolders(cx *core.Scope) string { return textFor(cx, textSettingsFolders) }
+
+// SettingsFolders is the package's SettingsFolders in the language of msgs.
+func (msgs Messages) SettingsFolders() string { return msgs.text(textSettingsFolders) }
+
+// SendFolder says "Choose files from"
+// in the language the app shows under cx.
+func SendFolder(cx *core.Scope) string { return textFor(cx, textSendFolder) }
+
+// SendFolder is the package's SendFolder in the language of msgs.
+func (msgs Messages) SendFolder() string { return msgs.text(textSendFolder) }
+
+// SendFolderDefault says "System default"
+// in the language the app shows under cx.
+func SendFolderDefault(cx *core.Scope) string { return textFor(cx, textSendFolderDefault) }
+
+// SendFolderDefault is the package's SendFolderDefault in the language of msgs.
+func (msgs Messages) SendFolderDefault() string { return msgs.text(textSendFolderDefault) }
+
+// ResetSendFolder says "Reset send folder"
+// in the language the app shows under cx.
+func ResetSendFolder(cx *core.Scope) string { return textFor(cx, textResetSendFolder) }
+
+// ResetSendFolder is the package's ResetSendFolder in the language of msgs.
+func (msgs Messages) ResetSendFolder() string { return msgs.text(textResetSendFolder) }
+
+// ResetReceiveFolder says "Reset receive folder"
+// in the language the app shows under cx.
+func ResetReceiveFolder(cx *core.Scope) string { return textFor(cx, textResetReceiveFolder) }
+
+// ResetReceiveFolder is the package's ResetReceiveFolder in the language of msgs.
+func (msgs Messages) ResetReceiveFolder() string { return msgs.text(textResetReceiveFolder) }
+
+// SendFolderLost says "Hando can no longer open this folder. Choose it again in Settings."
+// in the language the app shows under cx.
+func SendFolderLost(cx *core.Scope) string { return textFor(cx, textSendFolderLost) }
+
+// SendFolderLost is the package's SendFolderLost in the language of msgs.
+func (msgs Messages) SendFolderLost() string { return msgs.text(textSendFolderLost) }
 
 // SettingsReceiving says "Receiving"
 // in the language the app shows under cx.
@@ -1719,6 +1883,27 @@ func Theme(cx *core.Scope) string { return textFor(cx, textTheme) }
 
 // Theme is the package's Theme in the language of msgs.
 func (msgs Messages) Theme() string { return msgs.text(textTheme) }
+
+// ColorMode says "Theme"
+// in the language the app shows under cx.
+func ColorMode(cx *core.Scope) string { return textFor(cx, textColorMode) }
+
+// ColorMode is the package's ColorMode in the language of msgs.
+func (msgs Messages) ColorMode() string { return msgs.text(textColorMode) }
+
+// DynamicColor says "Dynamic color"
+// in the language the app shows under cx.
+func DynamicColor(cx *core.Scope) string { return textFor(cx, textDynamicColor) }
+
+// DynamicColor is the package's DynamicColor in the language of msgs.
+func (msgs Messages) DynamicColor() string { return msgs.text(textDynamicColor) }
+
+// DynamicColorDetail says "Use system colors"
+// in the language the app shows under cx.
+func DynamicColorDetail(cx *core.Scope) string { return textFor(cx, textDynamicColorDetail) }
+
+// DynamicColorDetail is the package's DynamicColorDetail in the language of msgs.
+func (msgs Messages) DynamicColorDetail() string { return msgs.text(textDynamicColorDetail) }
 
 // ThemeSystem says "Follow system"
 // in the language the app shows under cx.
@@ -1864,6 +2049,49 @@ func (msgs Messages) ServerRunning(address string) string {
 			return "Receiving on " + msgs.arg(address)
 		case "zh-Hans":
 			return "正在 " + address + " 接收"
+		}
+	}
+}
+
+// ServerReady says "Ready to receive · Port {port}"
+// in the language the app shows under cx.
+func ServerReady(cx *core.Scope, port string) string { return For(cx).ServerReady(port) }
+
+// ServerReady is the package's ServerReady in the language of msgs.
+func (msgs Messages) ServerReady(port string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ServerReady(port))
+	}
+	s := supplied.Load()
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "serverReady", port); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].ServerReady; f != nil {
+					return f(port)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "serverReady", port); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].ServerReady; f != nil {
+					return f(port)
+				}
+			}
+		}
+		switch lang {
+		case "", "en":
+			return "Ready to receive · Port " + msgs.arg(port)
+		case "zh-Hans":
+			return "可以接收文件 · 端口 " + port
 		}
 	}
 }

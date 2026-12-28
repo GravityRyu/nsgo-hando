@@ -52,7 +52,7 @@ jobs:
       - name: Build
         env:
           NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
-        run: go tool nsgo build
+        run: sh android/nsgo.sh build
       - name: Save Go caches
         uses: actions/cache/save@v6
         with:

@@ -45,7 +45,7 @@ func (a *app) sendDialogBody(cx *core.Scope, target localsend.Device) core.Node 
 	if detail == "" {
 		detail = deviceTypeLabel(cx, target.DeviceType)
 	}
-	return ui.Dialog{
+	dialog := ui.Dialog{
 		Open: func() bool { return a.sendTarget.Get() != nil },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
@@ -64,6 +64,11 @@ func (a *app) sendDialogBody(cx *core.Scope, target localsend.Device) core.Node 
 		Style:  aboveKeyboard,
 		TestID: "send-dialog",
 	}
+	if cx.Env().OS() == core.OSAndroid {
+		dialog.Style = core.Style{}
+		return materialDialog(cx, dialog)
+	}
+	return dialog
 }
 
 // sendForm is the dialog's body: chosen files and a message.
@@ -73,23 +78,41 @@ func (a *app) sendForm(cx *core.Scope) core.Node {
 	files := a.sendFiles.Get()
 	scanning := a.scanning.Get()
 	var body []core.Node
-	body = append(body, core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8}, Children: []core.Node{
-		ui.Button{Text: l.ChooseFiles(), Icon: lucide.Plus, Variant: ui.ButtonSecondary, OnPress: a.pickFiles, TestID: "choose-files"},
-		ui.Button{Text: l.ChooseFolder(), Icon: lucide.FolderOpen, Variant: ui.ButtonSecondary, OnPress: a.pickFolder, TestID: "choose-folder"},
-		core.View{Style: core.Style{FlexGrow: 1}},
-		ui.Button{Text: l.Clear(), Variant: ui.ButtonGhost, Size: ui.SizeSmall, Disabled: func() bool { return len(files) == 0 },
-			OnPress: a.clearSendFiles, TestID: "clear-files"},
-	}})
+	android := cx.Env().OS() == core.OSAndroid
+	form := core.Style{Gap: 12, MinWidth: core.Pt(340), MaxWidth: core.Pt(560)}
+	choose := ui.Button{Text: l.ChooseFiles(), Icon: lucide.Plus, Variant: ui.ButtonSecondary, OnPress: a.sendPicker(a.pickFiles), TestID: "choose-files"}
+	folder := ui.Button{Text: l.ChooseFolder(), Icon: lucide.FolderOpen, Variant: ui.ButtonSecondary, OnPress: a.sendPicker(a.pickFolder), TestID: "choose-folder"}
+	clear := ui.Button{Text: l.Clear(), Variant: ui.ButtonGhost, Size: ui.SizeSmall, Disabled: func() bool { return len(files) == 0 },
+		OnPress: a.clearSendFiles, TestID: "clear-files"}
+	spacer := core.View{Style: core.Style{FlexGrow: 1}}
+	actions := core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8}}
+	if android {
+		form.MinWidth = core.Pt(0)
+		choose.Label, choose.Text, choose.Icon = choose.Text, l.SendFilesLabel(), lucide.Files
+		folder.Label, folder.Text = folder.Text, l.SendFolderLabel()
+		for _, b := range []*ui.Button{&choose, &folder} {
+			b.Variant, b.Flex, b.Style.FlexBasis = ui.ButtonTinted, 1, core.Pt(0)
+			b.Disabled = a.scanning.Get
+		}
+		actions.Children = []core.Node{materialAction(choose), materialAction(folder)}
+	} else {
+		actions.Children = []core.Node{choose, folder, spacer, clear}
+	}
+	body = append(body, actions)
 	if scanning {
 		body = append(body, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(8, 10),
 			CornerRadius: 8}, StyleFunc: ui.Filled(colors.Inset), Children: []core.Node{
 			ui.Spinner{Size: 16},
-			core.Text{Content: l.Refreshing(), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: l.ScanningFolder(), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 		}})
 	}
 	body = append(body, core.Show{When: func() bool {
 		return len(a.sendFiles.Get()) == 0 && strings.TrimSpace(a.sendMsg.Get()) == "" && !a.scanning.Get()
 	}, Then: func(cx *core.Scope) core.Node {
+		if android {
+			return core.Text{Content: l.NoFilesYet(), Style: core.Style{FontSize: 14, LineHeight: 20, TextAlign: core.TextAlignCenter},
+				StyleFunc: ui.Colored(colors.Muted)}
+		}
 		return core.View{Style: core.Style{Padding: core.Symmetric(20, 16), Gap: 4, AlignItems: core.AlignCenter, CornerRadius: 10},
 			StyleFunc: ui.Filled(colors.Inset), Children: []core.Node{
 				core.Text{Content: l.NoFilesYet(), Style: ui.TypeLabel, StyleFunc: ui.Colored(colors.Text)},
@@ -103,18 +126,28 @@ func (a *app) sendForm(cx *core.Scope) core.Node {
 			file := f
 			rows = append(rows, a.sendFileRow(cx, file))
 		}
-		body = append(body, core.Scroll{Style: core.Style{MaxHeight: core.Pt(240)}, Children: []core.Node{
-			core.View{Style: core.Style{Gap: 2, Padding: core.Edges{Right: 4}}, Children: rows},
-		}})
+		list := core.View{Style: core.Style{Gap: 2, Padding: core.Edges{Right: 4}}, Children: rows}
+		if android {
+			body = append(body, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter}, Children: []core.Node{
+				core.Text{Content: l.FilesSelected(len(files)), Style: ui.TypeLabel, StyleFunc: ui.Colored(colors.Muted)},
+				spacer, materialAction(clear),
+			}}, list)
+		} else {
+			body = append(body, core.Scroll{Style: core.Style{MaxHeight: core.Pt(240)}, Children: []core.Node{list}})
+		}
+	}
+	message := ui.Input{Value: a.sendMsg.Get, OnChange: a.sendMsg.Set, Multiline: true, Placeholder: l.MessagePlaceholder(),
+		MaxLength: 4000, Label: l.Message(), TestID: "send-message"}
+	if android {
+		message = materialInput(message)
 	}
 	body = append(body, core.View{Style: core.Style{Gap: 6}, Children: []core.Node{
 		core.Text{Content: l.Message(), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
-		ui.Input{Value: a.sendMsg.Get, OnChange: a.sendMsg.Set, Multiline: true, Placeholder: l.MessagePlaceholder(),
-			MaxLength: 4000, Label: l.Message(), TestID: "send-message"},
+		message,
 	}})
 	over := core.NewSignal(cx, false)
 	body = append(body, core.Show{When: over.Get, Then: func(cx *core.Scope) core.Node { return dropHint(cx) }})
-	return core.View{Style: core.Style{Gap: 12, MinWidth: core.Pt(340), MaxWidth: core.Pt(560)}, Children: body,
+	return core.View{Style: form, Children: body,
 		OnFileDragEnter: func() { over.Set(true) }, OnFileDragLeave: func() { over.Set(false) },
 		OnFileDrop: func(uris []string) { over.Set(false); a.dropFiles(uris) }, TestID: "send-form"}
 }
@@ -139,6 +172,19 @@ func (a *app) sendFileRow(cx *core.Scope, f sendFile) core.Node {
 	if f.Text && f.Preview != "" {
 		name = f.Preview
 	}
+	if cx.Env().OS() == core.OSAndroid {
+		detail := formatBytes(f.Size)
+		if f.Text {
+			detail = locales.TextMessage(cx)
+		}
+		return core.View{TestID: "send-file-" + f.ID, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinHeight: core.Pt(60), Gap: 12,
+			Padding: core.Edges{Left: 12}, CornerRadius: 16}, StyleFunc: ui.Filled(colors.Inset), Children: []core.Node{
+			ui.IconOf(fileIcon(f.Name, f.MIME), 22, colors.Muted),
+			materialFileLabel(cx, name, detail),
+			ui.IconButton{Icon: lucide.X, Label: locales.For(cx).RemoveFile(name), Size: 48, IconSize: 22, Tint: colors.Muted,
+				Variant: ui.IconButtonFilled, OnPress: func() { a.removeSendFile(f.ID) }, TestID: "remove-file"},
+		}}
+	}
 	return core.View{TestID: "send-file-" + f.ID, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(5, 6),
 		CornerRadius: 8}, StyleFunc: ui.Filled(colors.Inset), Children: []core.Node{
 		deviceTile(cx, fileIcon(f.Name, f.MIME), false, 30),
@@ -156,9 +202,36 @@ func (a *app) sendFileRow(cx *core.Scope, f sendFile) core.Node {
 	}}
 }
 
+// sendPicker checks the grant at the time of use. A revoked or offline tree
+// must not prevent the user from choosing files elsewhere.
+func (a *app) sendPicker(pick func(string)) func() {
+	return func() {
+		token := a.settings.GetUntracked().SendFolder
+		if token == "" || a.cx.Env().OS() != core.OSAndroid {
+			pick("")
+			return
+		}
+		target := a.sendTarget.GetUntracked()
+		a.cx.OpenDirectory(token, func(dir core.Directory, err error) {
+			if a.sendTarget.GetUntracked() != target || a.settings.GetUntracked().SendFolder != token {
+				return
+			}
+			if err != nil || dir.Token == "" {
+				a.toastError(locales.SendFolder(a.cx), locales.SendFolderLost(a.cx))
+				pick("")
+				return
+			}
+			if dir.Token != token {
+				a.setSendFolder(dir)
+			}
+			pick(dir.Token)
+		})
+	}
+}
+
 // pickFiles chooses files to send.
-func (a *app) pickFiles() {
-	a.cx.PickFiles(core.PickFilesOptions{Multiple: true, Limit: 100}, func(files []core.File, err error) {
+func (a *app) pickFiles(start string) {
+	a.cx.PickFiles(core.PickFilesOptions{Multiple: true, Limit: 100, Start: start}, func(files []core.File, err error) {
 		if err != nil {
 			a.toastError(locales.ChooseFiles(a.cx), err.Error())
 			return
@@ -183,8 +256,8 @@ func (a *app) pickFiles() {
 }
 
 // pickFolder chooses folders and adds the files inside them.
-func (a *app) pickFolder() {
-	a.cx.PickDirectories(core.PickDirectoriesOptions{Multiple: true, Limit: 20}, func(dirs []core.Directory, err error) {
+func (a *app) pickFolder(start string) {
+	a.cx.PickDirectories(core.PickDirectoriesOptions{Multiple: true, Limit: 20, Start: start}, func(dirs []core.Directory, err error) {
 		if err != nil {
 			a.toastError(locales.ChooseFolder(a.cx), err.Error())
 			return
@@ -622,7 +695,13 @@ func (a *app) pinDialog(cx *core.Scope) core.Node {
 		if !prompt.Wrong {
 			wrong = nil
 		}
-		return ui.Dialog{
+		field := ui.Input{Value: a.pinValue.Get, OnChange: a.pinValue.Set, Placeholder: l.PinPlaceholder(), Masked: true,
+			KeyboardType: core.KeyboardNumber, MaxLength: 12, AutoFocus: true,
+			OnSubmit: func(string) { a.submitPIN() }, Label: l.PinTitle(), TestID: "pin-input"}
+		if cx.Env().OS() == core.OSAndroid {
+			field = materialInput(field)
+		}
+		dialog := ui.Dialog{
 			Open: func() bool { return a.pinPrompt.Get() != nil },
 			OnOpenChange: func(open bool, _ base.Reason) {
 				if !open {
@@ -631,12 +710,7 @@ func (a *app) pinDialog(cx *core.Scope) core.Node {
 			},
 			Title:       l.PinTitle(),
 			Description: l.PinDescription(prompt.Target.Alias),
-			Children: []core.Node{
-				ui.Input{Value: a.pinValue.Get, OnChange: a.pinValue.Set, Placeholder: l.PinPlaceholder(), Masked: true,
-					KeyboardType: core.KeyboardNumber, MaxLength: 12, AutoFocus: true,
-					OnSubmit: func(string) { a.submitPIN() }, Label: l.PinTitle(), TestID: "pin-input"},
-				wrong,
-			},
+			Children:    []core.Node{field, wrong},
 			Footer: []core.Node{
 				ui.Button{Text: l.Cancel(), Variant: ui.ButtonSecondary, OnPress: a.abandonPIN, TestID: "pin-cancel"},
 				ui.Button{Text: l.Send(), OnPress: a.submitPIN, TestID: "pin-submit"},
@@ -644,6 +718,11 @@ func (a *app) pinDialog(cx *core.Scope) core.Node {
 			Style:  aboveKeyboard,
 			TestID: "pin-dialog",
 		}
+		if cx.Env().OS() == core.OSAndroid {
+			dialog.Style = core.Style{}
+			return materialDialog(cx, dialog)
+		}
+		return dialog
 	}}
 }
 

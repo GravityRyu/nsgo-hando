@@ -72,7 +72,7 @@ jobs:
             echo "::error::the repository has no NSGO_UPDATES_KEY secret to sign updates with"
             exit 1
           fi
-          go tool nsgo build
+          sh android/nsgo.sh build
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

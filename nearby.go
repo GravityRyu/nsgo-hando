@@ -14,8 +14,12 @@ import (
 
 // nearbyPage shows this device, the network's state and nearby devices.
 func (a *app) nearbyPage(cx *core.Scope) core.Node {
+	layout := core.Style{Padding: pagePadding, Gap: 18}
+	if cx.Env().OS() == core.OSAndroid {
+		layout = core.Style{Padding: core.Edges{Top: 8, Right: 16, Bottom: 16, Left: 16}, Gap: 12}
+	}
 	return a.pageScroll(cx, "nearby", "nearby-page",
-		core.View{Style: core.Style{Padding: pagePadding, Gap: 18}, Children: []core.Node{
+		core.View{Style: layout, Children: []core.Node{
 			a.ownCard(cx),
 			a.networkBanners(cx),
 			a.devicesHeader(cx),
@@ -29,6 +33,31 @@ func (a *app) ownCard(cx *core.Scope) core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node { return a.ownCardBody(cx) })
 }
 
+// Android can start the receiver without exposing network interfaces.
+// Show its port alone rather than offering a loopback address to peers.
+func (a *app) receiverStatus(cx *core.Scope, showAddress bool) string {
+	l := locales.For(cx)
+	switch {
+	case a.offline:
+		return l.ServerStopped()
+	case a.serverErr.Get() != "":
+		return l.ServerErrorTitle()
+	case !a.nodeReady.Get():
+		return l.Searching()
+	}
+	port := itoa(a.selfDevice().Port)
+	if !showAddress {
+		return l.ServerRunning("0.0.0.0:" + port)
+	}
+	if hosts := a.hosts.Get(); len(hosts) > 0 {
+		return l.ServerRunning(hosts[0] + ":" + port)
+	}
+	if cx.Env().OS() == core.OSAndroid {
+		return l.ServerReady(port)
+	}
+	return l.ServerRunning("localhost:" + port)
+}
+
 // ownCardBody builds the card as the receiver and settings change.
 func (a *app) ownCardBody(cx *core.Scope) core.Node {
 	// The card rebuilds when the receiver comes up, so its addresses and
@@ -37,22 +66,7 @@ func (a *app) ownCardBody(cx *core.Scope) core.Node {
 	_ = a.serverErr.Get()
 	colors := ui.ColorsOf(cx)
 	l := locales.For(cx)
-	status := func() string {
-		switch {
-		case a.offline:
-			return l.ServerStopped()
-		case a.serverErr.Get() != "":
-			return l.ServerErrorTitle()
-		case !a.nodeReady.Get():
-			return l.Searching()
-		}
-		addresses := a.hosts.Get()
-		host := "localhost"
-		if len(addresses) > 0 {
-			host = addresses[0]
-		}
-		return l.ServerRunning(host + ":" + itoa(a.selfDevice().Port))
-	}
+	status := func() string { return a.receiverStatus(cx, true) }
 	statusColor := func() core.Color {
 		switch {
 		case a.offline, a.serverErr.Get() != "":
@@ -63,6 +77,9 @@ func (a *app) ownCardBody(cx *core.Scope) core.Node {
 		return colors.Up()
 	}
 	self := a.selfDevice()
+	if cx.Env().OS() == core.OSAndroid {
+		return a.androidReceiver(cx, self, status, statusColor)
+	}
 	return core.View{TestID: "this-device", Style: core.Style{Padding: core.All(18), Gap: 14}, StyleFunc: func() core.Style {
 		return ui.CardStyle(cx).Merge(core.Style{Shadows: ui.FinOf(cx).Raised().Shadows})
 	},
@@ -134,34 +151,40 @@ func (a *app) networkBanners(cx *core.Scope) core.Node {
 	l := locales.For(cx)
 	return core.Group{
 		core.Show{When: func() bool { return a.cx.Env().OS() == core.OSWeb }, Then: func(cx *core.Scope) core.Node {
-			return a.banner(cx, ui.TintsOf(cx).Info(), ui.ColorsOf(cx).Info, lucide.Globe, l.WebTitle(),
+			return a.banner(cx, ui.TintsOf(cx).Info, ui.ColorsOf(cx).Info, lucide.Globe, l.WebTitle(),
 				l.WebDetail(), "", nil, "web-notice")
 		}},
 		core.Show{When: func() bool { return a.serverErr.Get() != "" }, Then: func(cx *core.Scope) core.Node {
-			return a.banner(cx, ui.TintsOf(cx).Danger(), ui.ColorsOf(cx).Danger, lucide.CircleAlert, l.ServerErrorTitle(),
+			return a.banner(cx, ui.TintsOf(cx).Danger, ui.ColorsOf(cx).Danger, lucide.CircleAlert, l.ServerErrorTitle(),
 				a.serverErr.Get(), l.Retry(), a.restartNode, "server-error")
 		}},
 		core.Show{When: func() bool { return a.networkErr.Get() != "" && a.serverErr.Get() == "" }, Then: func(cx *core.Scope) core.Node {
-			return a.banner(cx, ui.TintsOf(cx).Warn(), ui.ColorsOf(cx).Warn, lucide.TriangleAlert, l.LinkLocal(),
+			return a.banner(cx, ui.TintsOf(cx).Warn, ui.ColorsOf(cx).Warn, lucide.TriangleAlert, l.LinkLocal(),
 				a.networkErr.Get(), "", nil, "network-warning")
 		}},
 	}
 }
 
 // banner is a tinted notice with an optional action.
-func (a *app) banner(cx *core.Scope, tint core.Color, fg func() core.Color, icon func() *core.SVG, title, detail, action string, onAction func(), testID string) core.Node {
+func (a *app) banner(cx *core.Scope, tint, fg func() core.Color, icon func() *core.SVG, title, detail, action string, onAction func(), testID string) core.Node {
 	colors := ui.ColorsOf(cx)
+	side, glyph := core.Points(24), core.Points(0)
+	var retry core.Style
+	if cx.Env().OS() == core.OSAndroid {
+		side, glyph = 48, 24
+		retry = core.Style{MinWidth: core.Pt(48), Height: core.Pt(48), CornerRadius: 24}
+	}
 	var trailing []core.Node
 	if action != "" && onAction != nil {
-		trailing = append(trailing, ui.Button{Text: action, Variant: ui.ButtonSecondary, Size: ui.SizeSmall, OnPress: onAction})
+		trailing = append(trailing, ui.Button{Text: action, Variant: ui.ButtonSecondary, Size: ui.SizeSmall, Style: retry, OnPress: onAction})
 	}
 	if testID == "network-warning" {
-		trailing = append(trailing, ui.IconButton{Icon: lucide.X, Label: locales.Close(cx), Size: 24, Tint: colors.Muted,
+		trailing = append(trailing, ui.IconButton{Icon: lucide.X, Label: locales.Close(cx), Size: side, IconSize: glyph, Tint: colors.Muted, TestID: "network-warning-close",
 			OnPress: func() { a.networkErr.Set("") }})
 	}
 	return core.View{TestID: testID, Style: core.Style{Padding: core.Symmetric(10, 12), Gap: 10, Direction: core.Row, AlignItems: core.AlignStart,
 		CornerRadius: 10, BorderWidth: 1}, StyleFunc: func() core.Style {
-		return core.Style{Background: tint, BorderColor: ui.Mix(tint, colors.Border(), 0.6)}
+		return core.Style{Background: tint(), BorderColor: ui.Mix(tint(), colors.Border(), 0.6)}
 	}, Children: []core.Node{
 		core.View{Style: core.Style{Padding: core.All(4), Margin: core.Edges{Top: 2}}, Children: []core.Node{ui.IconOf(icon, 16, fg)}},
 		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
@@ -176,12 +199,31 @@ func (a *app) banner(cx *core.Scope, tint core.Color, fg func() core.Color, icon
 func (a *app) devicesHeader(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	l := locales.For(cx)
-	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Padding: core.Edges{Top: 4}}, Children: []core.Node{
-		core.Text{Content: l.NearbySection(), Style: core.Style{FontSize: 17, LineHeight: 22, FontWeight: ui.Semibold}, StyleFunc: ui.Colored(colors.Text)},
+	title, count := core.Style{FontSize: 17, LineHeight: 22, FontWeight: ui.Semibold}, ui.TypeCaption
+	if cx.Env().OS() == core.OSAndroid {
+		title = core.Style{FontSize: 16, LineHeight: 24, FontWeight: ui.Medium}
+		count = core.Style{FontSize: 14, LineHeight: 20}
+	}
+	header := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Padding: core.Edges{Top: 4}}, Children: []core.Node{
+		core.Text{Content: l.NearbySection(), Role: core.RoleHeader, Style: title, StyleFunc: ui.Colored(colors.Text)},
 		core.View{Style: core.Style{FlexGrow: 1}},
-		core.Text{ContentFunc: func() string { return l.OnlineCount(onlineCount(a)) }, MaxLines: 1, Style: ui.TypeCaption,
+		core.Text{ContentFunc: func() string {
+			if cx.Env().OS() == core.OSAndroid && a.refreshing.Get() {
+				return l.Refreshing()
+			}
+			return l.OnlineCount(onlineCount(a))
+		}, MaxLines: 1, Style: count.Merge(core.Style{FlexShrink: core.Shrink(1)}),
 			StyleFunc: ui.Colored(colors.Muted)},
 	}}
+	if cx.Env().OS() == core.OSAndroid {
+		header.StyleFunc = func() core.Style {
+			if len(a.mergedDevices()) == 0 {
+				return core.Style{Display: core.DisplayNone}
+			}
+			return core.Style{Padding: core.Edges{Top: 12, Left: 4, Right: 4}}
+		}
+	}
+	return header
 }
 
 // onlineCount is how many discovered devices answered.
@@ -202,9 +244,20 @@ func (a *app) deviceGrid(cx *core.Scope) core.Node {
 	grid := core.View{Style: core.Style{Display: core.DisplayGrid, GridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", Gap: 12},
 		Children: []core.Node{core.Each(a.mergedDevices, func(d localsend.Device) string { return strings.ToUpper(d.Fingerprint) },
 			func(cx *core.Scope, item func() localsend.Device, _ func() int) core.Node {
-				device := core.NewMemoFunc(cx, item, sameDevice)
+				// The star owns its selection and animation. Keep the row
+				// mounted as favoriting moves it to the front of the list.
+				device := core.NewMemoFunc(cx, func() localsend.Device {
+					d := item()
+					if cx.Env().OS() == core.OSAndroid {
+						d.Favorite = false
+					}
+					return d
+				}, sameDevice)
 				return core.Dynamic(func(cx *core.Scope) core.Node { return a.deviceCard(cx, device.Get()) })
 			})}}
+	if cx.Env().OS() == core.OSAndroid {
+		grid.Style = core.Style{CornerRadius: 20, Overflow: core.Hidden, Gap: 2}
+	}
 	return core.Show{When: func() bool { return len(a.mergedDevices()) > 0 },
 		Then: func(*core.Scope) core.Node { return grid },
 		Else: func(cx *core.Scope) core.Node { return a.emptyNearby(cx) }}
@@ -225,67 +278,74 @@ func (a *app) deviceCard(cx *core.Scope, d localsend.Device) core.Node {
 	}
 	up := online(d)
 	over := core.NewSignal(cx, false)
-	return core.View{OnPress: func(core.PressEvent) { a.openSend(device) }, Role: core.RoleButton,
+	card := core.View{OnPress: func(core.PressEvent) { a.openSend(device) }, Role: core.RoleButton,
 		OnFileDragEnter: func() { over.Set(true) }, OnFileDragLeave: func() { over.Set(false) },
 		OnFileDrop: func(uris []string) {
 			over.Set(false)
 			if a.dropFiles(uris) {
 				a.openSend(device)
 			}
-		}, Label: device.Alias, TestID: "device-" + shortFingerprint(d.Fingerprint),
-		Style: core.Style{Padding: core.All(14), Gap: 12, BorderWidth: 1, CornerRadius: 12, BorderCurve: core.BorderCurveContinuous, Transition: cardMotion},
-		StyleFunc: func() core.Style {
-			lift := ui.FinOf(cx).Raised().Shadows
-			if over.Get() {
-				return core.Style{Background: ui.TintsOf(cx).Accent().Over(colors.Surface()), BorderColor: colors.Accent(), Shadows: lift}
-			}
-			return core.Style{Background: colors.Surface(), BorderColor: colors.Border(), Shadows: lift,
-				Hover: &core.Style{BorderColor: ui.Mix(colors.Border(), colors.Accent(), 0.5),
-					Shadows: []core.BoxShadow{ui.Shadow(0, 6, 18, -4, ui.Black(0.14))}},
-				Active: &core.Style{Background: colors.Hover().Over(colors.Surface()), Transform: core.Transform{Scale: 0.985}, Shadows: lift}}
-		}, Children: []core.Node{
-			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
-				deviceTile(cx, deviceIcon(d), up, 40),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
-					core.Text{Content: device.Alias, MaxLines: 1, Style: ui.TypeLabel, StyleFunc: ui.Colored(colors.Text)},
-					core.Text{Content: model + " · " + deviceTypeLabel(cx, d.DeviceType), MaxLines: 1, Style: core.Style{FontSize: 11},
-						StyleFunc: ui.Colored(colors.Muted)},
-				}},
-				ui.IconButton{Icon: lucide.Star, Tint: func() core.Color {
-					if a.favoriteTracked(device.Fingerprint) {
-						return colors.Accent()
-					}
-					return colors.Faint()
-				}, Size: 26, IconSize: 15, LabelFunc: func() string {
-					if a.favoriteTracked(device.Fingerprint) {
-						return l.Unfavorite()
-					}
-					return l.Favorite()
-				}, OnPress: func() { a.toggleFavorite(device) }, TestID: "favorite-device"},
+		}, Label: device.Alias, TestID: "device-" + shortFingerprint(d.Fingerprint)}
+	favorite := ui.IconButton{Icon: lucide.Star, Tint: func() core.Color {
+		if a.favoriteTracked(device.Fingerprint) {
+			return colors.Accent()
+		}
+		return colors.Faint()
+	}, Size: 26, IconSize: 15, LabelFunc: func() string {
+		if a.favoriteTracked(device.Fingerprint) {
+			return l.Unfavorite()
+		}
+		return l.Favorite()
+	}, OnPress: func() { a.toggleFavorite(device) }, TestID: "favorite-device"}
+	if cx.Env().OS() == core.OSAndroid {
+		favorite.Selected = func() bool { return a.favoriteTracked(device.Fingerprint) }
+		return androidDeviceRow(cx, d, model, card, favorite, over.Get)
+	}
+	card.Style = core.Style{Padding: core.All(14), Gap: 12, BorderWidth: 1, CornerRadius: 12, BorderCurve: core.BorderCurveContinuous, Transition: cardMotion}
+	card.StyleFunc = func() core.Style {
+		lift := ui.FinOf(cx).Raised().Shadows
+		if over.Get() {
+			return core.Style{Background: ui.TintsOf(cx).Accent().Over(colors.Surface()), BorderColor: colors.Accent(), Shadows: lift}
+		}
+		return core.Style{Background: colors.Surface(), BorderColor: colors.Border(), Shadows: lift,
+			Hover: &core.Style{BorderColor: ui.Mix(colors.Border(), colors.Accent(), 0.5),
+				Shadows: []core.BoxShadow{ui.Shadow(0, 6, 18, -4, ui.Black(0.14))}},
+			Active: &core.Style{Background: colors.Hover().Over(colors.Surface()), Transform: core.Transform{Scale: 0.985}, Shadows: lift}}
+	}
+	card.Children = []core.Node{
+		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
+			deviceTile(cx, deviceIcon(d), up, 40),
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+				core.Text{Content: device.Alias, MaxLines: 1, Style: ui.TypeLabel, StyleFunc: ui.Colored(colors.Text)},
+				core.Text{Content: model + " · " + deviceTypeLabel(cx, d.DeviceType), MaxLines: 1, Style: core.Style{FontSize: 11},
+					StyleFunc: ui.Colored(colors.Muted)},
 			}},
-			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
-				core.View{Style: core.Style{Width: core.Pt(7), Height: core.Pt(7), CornerRadius: 4}, StyleFunc: func() core.Style {
-					if up {
-						return core.Style{Background: colors.Up()}
-					}
-					return core.Style{Background: colors.Faint()}
-				}},
-				core.Text{ContentFunc: func() string {
-					if a.favorite(device.Fingerprint) && !up {
-						return l.Offline()
-					}
-					return l.Online()
-				}, Style: core.Style{FontSize: 11}, StyleFunc: ui.Colored(colors.Muted)},
-				ui.Badge{Text: strings.ToUpper(string(d.Protocol)), VariantFunc: func() ui.BadgeVariant {
-					if d.Protocol == localsend.ProtocolHTTP {
-						return ui.BadgeWarn
-					}
-					return ui.BadgeNeutral
-				}},
-				core.View{Style: core.Style{FlexGrow: 1}},
-				ui.IconOf(lucide.ChevronRight, 15, colors.Faint),
+			favorite,
+		}},
+		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+			core.View{Style: core.Style{Width: core.Pt(7), Height: core.Pt(7), CornerRadius: 4}, StyleFunc: func() core.Style {
+				if up {
+					return core.Style{Background: colors.Up()}
+				}
+				return core.Style{Background: colors.Faint()}
 			}},
-		}}
+			core.Text{ContentFunc: func() string {
+				if a.favorite(device.Fingerprint) && !up {
+					return l.Offline()
+				}
+				return l.Online()
+			}, Style: core.Style{FontSize: 11}, StyleFunc: ui.Colored(colors.Muted)},
+			ui.Badge{Text: strings.ToUpper(string(d.Protocol)), VariantFunc: func() ui.BadgeVariant {
+				if d.Protocol == localsend.ProtocolHTTP {
+					return ui.BadgeWarn
+				}
+				return ui.BadgeNeutral
+			}},
+			core.View{Style: core.Style{FlexGrow: 1}},
+			ui.IconOf(lucide.ChevronRight, 15, colors.Faint),
+		}},
+	}
+	return card
 }
 
 // statusDot is a status color's dot, ringed by a slow ping while live.
@@ -304,6 +364,14 @@ func statusDot(cx *core.Scope, color func() core.Color, live func() bool) core.N
 func (a *app) emptyNearby(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	l := locales.For(cx)
+	if cx.Env().OS() == core.OSAndroid {
+		return androidEmpty(cx, "nearby-empty", lucide.Radar, func() string {
+			if a.refreshing.Get() {
+				return l.Refreshing()
+			}
+			return l.NearbyEmpty()
+		}, l.NearbyEmptyDetail(), ui.Button{Text: l.Refresh(), Icon: lucide.RefreshCw, Disabled: a.refreshing.Get, OnPress: a.refresh, TestID: "empty-refresh"})
+	}
 	return core.View{TestID: "nearby-empty", Style: core.Style{Padding: core.Symmetric(34, 20), Gap: 12, AlignItems: core.AlignCenter,
 		CornerRadius: 14, BorderWidth: 1}, StyleFunc: func() core.Style {
 		return core.Style{Background: colors.Inset(), BorderColor: colors.Border()}

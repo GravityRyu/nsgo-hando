@@ -16,17 +16,18 @@ Hando lists the devices that answer on the local network. Press **Refresh** to s
 
 - On desktops, you can also drop files and folders from other apps onto a device, or onto the window and then choose a device.
 - A folder keeps its structure on the receiving device.
+- On Android, choose where the picker opens under [Settings › Folders](settings.md#folders).
 - A message arrives as text the other device shows with the transfer.
 - If the receiver asks for a PIN, Hando asks you to enter it and sends again.
-- Each file shows its own progress under **Transfers**, where you can cancel a transfer while it runs.
+- Open **Transfers** to check progress or cancel an active transfer.
 
 ## Receive
 
 An incoming transfer opens a dialog with the sender's name and the files. Untick the files you do not want, then accept or decline.
 
-Received files go to `Downloads/Hando` on desktops and to the app's own folder on phones, unless you [choose another folder](settings.md#receiving). A file is saved under its final name only once it has fully arrived and, when the sender offered a checksum, passed it; a failed or cancelled file leaves nothing behind.
+Received files go to `Downloads/Hando` on desktops and to the app's own folder on phones, unless you [choose another folder](settings.md#receiving). Hando saves a file under its final name once it has fully arrived and passed any enabled checksum check. It removes partial files after a failure or cancellation.
 
-When a transfer finishes, open what arrived from **Transfers**: its folder on desktops, or the file through the share sheet on phones. On iOS, a received folder is also packed into one zip, so it can leave the app as a single file.
+After a transfer, open the received items from **Transfers**. Hando opens the folder on desktops and the share sheet on phones. On iOS, a received folder is also packed into one zip, so it can leave the app as a single file.
 
 ## Favorites and Quick Save
 

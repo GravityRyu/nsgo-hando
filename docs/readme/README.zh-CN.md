@@ -47,6 +47,8 @@
 - 使用绑定所选设备的双向 TLS 加密传输，也可用普通 HTTP 兼容旧设置。
 - 接收前先询问，或通过快速保存直接接收收藏设备的传输。
 - 校验文件，并提供接收 PIN、自定义接收文件夹和传输历史。
+- 在 Android 上，可以分别设置发送时选文件的起始位置和接收文件的保存位置。
+- Android 版可以跟随系统配色，也可以保留 Hando 绿色。浅色和深色模式可以单独切换。
 - 适配桌面和手机，支持浅色和深色，以及英文和简体中文。
 
 ## 安装
@@ -74,12 +76,16 @@ irm https://github.com/nsgo-dev/nsgo-hando/releases/latest/download/install.ps1 
 
 ## 开发
 
-Hando 需要 Go 1.27.5 或更高版本。Apple 平台需要 Xcode，Android 需要 Android SDK 的 platform-tools。
+Hando 需要 Go 1.27.5 或更高版本。Apple 平台需要 Xcode。构建 Android 版需要 Git 和 JDK 17 或更高版本。将 `ANDROID_HOME` 指向包含 Platform 36、Build Tools 36 或更高版本和 platform-tools 的 Android SDK。
+
+构建目标包含 Android 时，请使用下面的脚本。它会在临时工作区重新编译 NSGo 0.7.0，让系统选择器能打开指定的起始文件夹。开发和测试 Android 版时也请使用 `sh android/nsgo.sh`。
 
 ```sh
 go tool nsgo dev                    # 在本机运行
 go tool nsgo test                   # 无头测试
-go tool nsgo build                  # 构建全部目标到 dist/
+sh android/nsgo.sh build            # 构建全部目标到 dist/
+sh android/nsgo.sh build -target android_arm64 -channel none
+sh android/nsgo.sh test -target android -run TestScreenshot
 go tool nsgo test -target macos     # 在原生窗口中运行测试
 go tool nsgo dev -target ios_simulator
 ```

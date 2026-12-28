@@ -15,6 +15,9 @@ import (
 
 // transfersPage lists active transfers and the recent history.
 func (a *app) transfersPage(cx *core.Scope) core.Node {
+	if cx.Env().OS() == core.OSAndroid {
+		return a.pageScroll(cx, "transfers", "transfers-page", a.materialTransfers(cx))
+	}
 	return a.pageScroll(cx, "transfers", "transfers-page",
 		core.Dynamic(func(cx *core.Scope) core.Node {
 			active := a.activeTransfers()
@@ -115,20 +118,8 @@ func (a *app) transferCard(cx *core.Scope, t *transfer) core.Node {
 		actions = append(actions, ui.IconButton{Icon: lucide.X, Label: l.Cancel(), Size: 26, IconSize: 15, Tint: colors.Muted,
 			OnPress: func() { a.cancelTransfer(t) }, TestID: "cancel-transfer"})
 	}
-	if !running && t.Direction == "receive" && t.Status == statusCompleted {
-		if t.Archive != "" {
-			actions = append(actions, ui.Button{Text: l.Open(), Variant: ui.ButtonSecondary, Size: ui.SizeSmall,
-				Icon: lucide.ExternalLink, OnPress: func() { a.openReceived(t) }, TestID: "open-received"})
-		} else if received := receivedFiles(t); len(received) == 1 {
-			actions = append(actions, ui.Button{Text: l.Open(), Variant: ui.ButtonSecondary, Size: ui.SizeSmall,
-				Icon: lucide.ExternalLink, OnPress: func() { a.openReceived(t) }, TestID: "open-received"})
-		} else if len(received) > 1 && t.SavedDir != "" && hasFileManager(cx) {
-			actions = append(actions, ui.Button{Text: l.OpenFolder(), Variant: ui.ButtonSecondary, Size: ui.SizeSmall,
-				Icon: lucide.FolderOpen, OnPress: func() { a.openReceivedFolder(t) }, TestID: "open-received-folder"})
-		} else if len(received) > 1 && canShare(cx) {
-			actions = append(actions, ui.Button{Text: l.Share(), Variant: ui.ButtonSecondary, Size: ui.SizeSmall,
-				Icon: lucide.Share, OnPress: func() { a.shareReceived(t) }, TestID: "share-received"})
-		}
+	if action := a.receivedAction(cx, t); action != nil {
+		actions = append(actions, action)
 	}
 	var body []core.Node
 	body = append(body, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
@@ -169,6 +160,29 @@ func (a *app) transferCard(cx *core.Scope, t *transfer) core.Node {
 	}})
 	return core.View{TestID: "transfer-" + t.ID, Style: core.Style{Padding: core.All(14), Gap: 10, BorderWidth: 1, CornerRadius: 12},
 		StyleFunc: func() core.Style { return core.Style{Background: colors.Surface(), BorderColor: colors.Border()} }, Children: body}
+}
+
+func (a *app) receivedAction(cx *core.Scope, t *transfer) core.Node {
+	if t.Direction != "receive" || t.Status != statusCompleted {
+		return nil
+	}
+	l := locales.For(cx)
+	b := ui.Button{Variant: ui.ButtonSecondary, Size: ui.SizeSmall}
+	switch count := len(receivedFiles(t)); {
+	case t.Archive != "" || count == 1:
+		b.Text, b.Icon, b.TestID, b.OnPress = l.Open(), lucide.ExternalLink, "open-received", func() { a.openReceived(t) }
+	case count > 1 && t.SavedDir != "" && hasFileManager(cx):
+		b.Text, b.Icon, b.TestID, b.OnPress = l.OpenFolder(), lucide.FolderOpen, "open-received-folder", func() { a.openReceivedFolder(t) }
+	case count > 1 && canShare(cx):
+		b.Text, b.Icon, b.TestID, b.OnPress = l.Share(), lucide.Share, "share-received", func() { a.shareReceived(t) }
+	default:
+		return nil
+	}
+	if cx.Env().OS() == core.OSAndroid {
+		b.Variant = ui.ButtonTinted
+		return materialAction(b)
+	}
+	return b
 }
 
 // finalStatus reports a status no later event changes.
@@ -227,6 +241,10 @@ func timestamp(ended, started time.Time) string {
 func (a *app) emptyTransfers(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	l := locales.For(cx)
+	if cx.Env().OS() == core.OSAndroid {
+		return androidEmpty(cx, "transfers-empty", lucide.ArrowUpDown, l.NoTransfers, l.NoTransfersDetail(),
+			ui.Button{Text: l.Nearby(), Icon: lucide.Radar, OnPress: func() { a.page.Set("nearby") }, TestID: "empty-nearby"})
+	}
 	return core.View{TestID: "transfers-empty", Style: core.Style{Padding: core.Symmetric(34, 20), Gap: 12, AlignItems: core.AlignCenter,
 		CornerRadius: 14, BorderWidth: 1}, StyleFunc: func() core.Style {
 		return core.Style{Background: colors.Inset(), BorderColor: colors.Border()}

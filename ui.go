@@ -2,6 +2,7 @@ package main
 
 import (
 	"strings"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -75,11 +76,35 @@ func (a *app) mobileShell(cx *core.Scope, pages []core.Node) core.Node {
 			return a.mobilePage(cx, "settings", pages[2])
 		}, TestID: "tab-settings"},
 	}
-	// Android's Material bar draws its own lavender surface, which does
-	// not follow the app's theme; the drawn bar keeps this app's look.
+	// Android's Material bar tints the SVGs with the theme. Keep its
+	// labels short and update its badge only when the count changes.
 	if cx.Env().OS() == core.OSAndroid {
+		// TabShell retains each page's scroll and input state. Animate the
+		// incoming content without replacing it or moving the system bar.
+		enter := core.NewAnimatedValue(cx, 1)
+		previous := a.page.GetUntracked()
+		cx.Effect(func() {
+			next := a.page.Get()
+			if cx.Env().ReduceMotion() {
+				enter.Set(1)
+			} else if previous != next {
+				enter.Set(0)
+				ui.Timing(cx, enter, 1, core.TimingConfig{Duration: 220 * time.Millisecond, Easing: ui.EaseOutCubic})
+			}
+			previous = next
+		})
+		motion := &core.AnimatedStyle{Opacity: ui.Lerp(enter, 0.3, 1), TranslateY: ui.Lerp(enter, 10, 0)}
 		for i := range tabs {
 			tabs[i].SystemIcon = ""
+			pages[i] = core.View{Style: ui.FillRest.Merge(core.Style{Animated: motion}), Children: []core.Node{pages[i]}}
+		}
+		tabs[0].Text, tabs[0].Icon = l.TabNearby(), lucide.Radar
+		active := core.NewMemo(cx, func() int { return len(a.activeTransfers()) })
+		tabs[1].Badge = func() core.TabBadge {
+			if n := active.Get(); n > 0 {
+				return core.TabBadge{Text: itoa(n)}
+			}
+			return core.TabBadge{}
 		}
 	}
 	return ui.TabShell{Tabs: tabs, Selected: a.pageIndex, OnChange: a.setPageIndex, Label: l.AppName(), TestID: "tabs"}
@@ -90,6 +115,16 @@ func (a *app) mobileShell(cx *core.Scope, pages []core.Node) core.Node {
 func (a *app) mobilePage(cx *core.Scope, page string, body core.Node) core.Node {
 	if a.largeTitle(cx) {
 		return core.View{Style: ui.FillRest, Children: []core.Node{body}, TestID: "page-" + page}
+	}
+	if cx.Env().OS() == core.OSAndroid {
+		title := core.Text{Content: a.titleOf(cx, page), Role: core.RoleHeader, MaxLines: 1,
+			Style: core.Style{FontSize: 22, LineHeight: 28, FlexGrow: 1, FlexShrink: core.Shrink(1)}, StyleFunc: ui.Colored(ui.ColorsOf(cx).Text)}
+		bar := core.View{TestID: "shell-header", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8,
+			MinHeight: core.Pt(64), FlexShrink: core.NoShrink, Padding: core.Edges{Left: 16, Right: 4, Top: 8, Bottom: 8}},
+			Children: append([]core.Node{title}, a.headerActions(cx)...)}
+		return core.View{TestID: "page-" + page, Style: ui.FillRest.Merge(core.Style{
+			PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea, Left: core.EnvSafeArea, Right: core.EnvSafeArea},
+		}), Children: []core.Node{bar, body}}
 	}
 	return ui.PlainShell{Title: a.pageTitle(cx), Actions: a.headerActions(cx), Content: []core.Node{body}, TestID: "page-" + page}
 }
@@ -193,6 +228,10 @@ func (a *app) headerTitle(cx *core.Scope) core.Node {
 // headerActions are the chosen page's buttons.
 func (a *app) headerActions(cx *core.Scope) []core.Node {
 	l := locales.For(cx)
+	size, glyph := core.Points(28), core.Points(0)
+	if cx.Env().OS() == core.OSAndroid {
+		size, glyph = 48, 24
+	}
 	clear := core.Show{When: func() bool {
 		if a.page.Get() != "transfers" {
 			return false
@@ -200,32 +239,23 @@ func (a *app) headerActions(cx *core.Scope) []core.Node {
 		return len(a.finishedTransfers()) > 0
 	}, Then: func(cx *core.Scope) core.Node {
 		colors := ui.ColorsOf(cx)
-		return ui.IconButton{Icon: lucide.Trash, Label: l.ClearHistory(), Tint: colors.Muted, OnPress: a.clearHistory, TestID: "clear-history"}
+		return ui.IconButton{Icon: lucide.Trash, Label: l.ClearHistory(), Size: size, IconSize: glyph, Tint: colors.Muted, OnPress: a.clearHistory, TestID: "clear-history"}
 	}}
 	return []core.Node{
 		core.Show{When: func() bool { return a.page.Get() == "nearby" }, Then: func(cx *core.Scope) core.Node {
 			return core.Dynamic(func(cx *core.Scope) core.Node {
 				if a.refreshing.Get() {
-					return core.View{Style: core.Style{Width: core.Pt(28), Height: core.Pt(28), AlignItems: core.AlignCenter,
-						JustifyContent: core.JustifyCenter}, Children: []core.Node{ui.Spinner{Size: 16, Label: l.Refresh(), TestID: "refreshing"}}}
+					// Spinner samples this when it mounts.
+					_ = cx.Env().ReduceMotion()
+					return core.View{Style: core.Style{Width: core.Pt(size), Height: core.Pt(size), AlignItems: core.AlignCenter,
+						JustifyContent: core.JustifyCenter}, Children: []core.Node{ui.Spinner{Size: max(16, glyph), Label: l.Refreshing(), TestID: "refreshing"}}}
 				}
-				return a.refreshButton(cx)
+				return ui.IconButton{Icon: lucide.RefreshCw, Label: l.Refresh(), Size: size, IconSize: glyph,
+					Tint: ui.ColorsOf(cx).Muted, OnPress: a.refresh, TestID: "refresh"}
 			})
 		}},
 		clear,
 	}
-}
-
-// refreshButton searches the network.
-func (a *app) refreshButton(cx *core.Scope) core.Node {
-	l := locales.For(cx)
-	colors := ui.ColorsOf(cx)
-	return ui.IconButton{Icon: func() *core.SVG {
-		if a.refreshing.Get() {
-			return lucide.LoaderCircle()
-		}
-		return lucide.RefreshCw()
-	}, Label: l.Refresh(), Tint: colors.Muted, Disabled: a.refreshing.Get, OnPress: a.refresh, TestID: "refresh"}
 }
 
 // sidebarSections are the sidebar's destinations.
@@ -295,6 +325,8 @@ func (a *app) sidebarFooter(cx *core.Scope) core.Node {
 		host := "localhost"
 		if addr := a.hosts.Get(); len(addr) > 0 {
 			host = addr[0]
+		} else if cx.Env().OS() == core.OSAndroid {
+			return locales.ServerReady(cx, itoa(a.selfDevice().Port))
 		}
 		return host + ":" + itoa(a.selfDevice().Port)
 	}

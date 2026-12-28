@@ -24,6 +24,9 @@ send: 发送
 sendTo: 发送到 {name}
 chooseFiles: 选择文件
 chooseFolder: 选择文件夹
+sendFilesLabel: 文件
+sendFolderLabel: 文件夹
+scanningFolder: 正在读取文件夹…
 addMessage: 文字消息
 messagePlaceholder: 写一条消息…
 noFilesYet: 还没有选择文件
@@ -45,6 +48,7 @@ incomingDetail: "{count, plural, other {# 个文件 · {size}}}"
 incomingQuestion: 接收这次传输吗？
 incomingEmpty: 没有选择文件。
 acceptSelected: 接收所选文件
+selectedCount: "已选 {selected} 项，共 {total} 项"
 pinTitle: 输入 PIN
 pinDescription: "{name} 要求输入 PIN 才能接收文件。"
 pinPlaceholder: PIN
@@ -80,14 +84,22 @@ deviceTypeServer: 服务器
 settingsNetwork: 网络
 settingsNetworkDetail: 其他设备连接本机的方式。
 port: 端口
+portInvalid: 请输入 1 至 65535 之间的端口号。
 portDetail: LocalSend 设备默认使用 53317。两台设备必须使用相同端口。
 encryption: 加密
 encryptionDetail: HTTPS 会加密传输。关闭后可兼容较旧的设置。
 encryptionOn: 开启（HTTPS）
 encryptionOff: 关闭（HTTP）
 pin: 接收 PIN
+pinEnabled: 已设置
 pinDetail: 发送方需要输入此 PIN 才能发送文件。留空表示不要求。
 receivePinPlaceholder: 无
+settingsFolders: 收发文件夹
+sendFolder: 发送时从这里选择
+sendFolderDefault: 系统默认
+resetSendFolder: 恢复默认发送文件夹
+resetReceiveFolder: 恢复默认接收文件夹
+sendFolderLost: 无法打开发送文件夹，请在设置中重新选择。
 settingsReceiving: 接收
 settingsReceivingDetail: 接收的文件保存在哪里，以及如何处理。
 quickSave: 快速保存
@@ -101,6 +113,9 @@ verifyChecksumsDetail: 收到文件的 SHA-256 与发送方不一致时拒绝该
 settingsAppearance: 外观
 settingsAppearanceDetail: 应用的显示方式和语言。
 theme: 外观
+colorMode: 主题模式
+dynamicColor: 动态取色
+dynamicColorDetail: 跟随系统配色
 themeSystem: 跟随系统
 themeLight: 浅色
 themeDark: 深色
@@ -117,6 +132,7 @@ version: 版本
 fingerprint: 指纹
 serverErrorTitle: 接收服务无法启动
 serverRunning: 正在 {address} 接收
+serverReady: 可以接收文件 · 端口 {port}
 serverStopped: 接收服务未启动
 apply: 应用
 

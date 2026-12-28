@@ -15,9 +15,11 @@ import (
 	"github.com/nsgo-dev/nsgo-hando/locales"
 )
 
-// settingsPage is the app's preferences as grouped lists, the way iOS's
-// Settings lays them out.
+// settingsPage uses a full-width list on Android and inset groups elsewhere.
 func (a *app) settingsPage(cx *core.Scope) core.Node {
+	if cx.Env().OS() == core.OSAndroid {
+		return a.androidSettingsPage(cx)
+	}
 	sections := []core.Node{
 		a.identitySettings(cx),
 		a.networkSettings(cx),
@@ -207,17 +209,7 @@ func (a *app) networkSettings(cx *core.Scope) core.Node {
 	l := locales.For(cx)
 	colors := ui.ColorsOf(cx)
 	ts := settingsTypeOf(cx)
-	status := func() string {
-		switch {
-		case a.offline:
-			return l.ServerStopped()
-		case a.serverErr.Get() != "":
-			return l.ServerErrorTitle()
-		case !a.nodeReady.Get():
-			return l.Searching()
-		}
-		return l.ServerRunning("0.0.0.0:" + strconv.Itoa(a.selfDevice().Port))
-	}
+	status := func() string { return a.receiverStatus(cx, false) }
 	statusRow := core.View{Style: settingsRowStyle(cx), Children: []core.Node{
 		core.View{Style: core.Style{Width: core.Pt(8), Height: core.Pt(8), CornerRadius: 4, FlexShrink: core.NoShrink}, StyleFunc: func() core.Style {
 			switch {
@@ -246,14 +238,7 @@ func (a *app) networkSettings(cx *core.Scope) core.Node {
 		settingsChoice(a, cx, l.Encryption(), l.EncryptionDetail(), []ui.Option[localsend.Protocol]{
 			{Value: localsend.ProtocolHTTPS, Label: l.EncryptionOn()},
 			{Value: localsend.ProtocolHTTP, Label: l.EncryptionOff()},
-		}, func() localsend.Protocol { return a.settings.Get().Protocol }, func(value localsend.Protocol) {
-			if value == a.settings.Get().Protocol {
-				return
-			}
-			a.settings.Update(func(s settings) settings { s.Protocol = value; return s })
-			a.restartNode()
-			a.toast(l.SettingsSaved())
-		}, "settings-protocol"),
+		}, func() localsend.Protocol { return a.settings.Get().Protocol }, a.setProtocol, "settings-protocol"),
 		a.settingsField(cx, l.Pin(), base.Input{
 			Value: func() string { return a.settings.Get().ReceivePIN },
 			OnChange: func(value string) {
@@ -263,6 +248,20 @@ func (a *app) networkSettings(cx *core.Scope) core.Node {
 			Label: l.Pin(), TestID: "settings-pin",
 		}),
 	})
+}
+
+func (a *app) setProtocol(protocol localsend.Protocol) {
+	if a.settings.GetUntracked().Protocol == protocol {
+		return
+	}
+	a.settings.Update(func(s settings) settings { s.Protocol = protocol; return s })
+	a.restartNode()
+	a.toast(locales.SettingsSaved(a.cx))
+}
+
+func (a *app) setVerifyChecksums(on bool) {
+	a.settings.Update(func(s settings) settings { s.VerifyChecksums = on; return s })
+	a.restartNode()
 }
 
 // applyPort restarts the receiver on a new port.
@@ -317,13 +316,10 @@ func (a *app) receiveSettings(cx *core.Scope) core.Node {
 			TestID: "settings-quick-save",
 		}),
 		a.settingsRow(cx, l.VerifyChecksums(), l.VerifyChecksumsDetail(), ui.Switch{
-			Checked: func() bool { return a.settings.Get().VerifyChecksums },
-			OnChange: func(on bool) {
-				a.settings.Update(func(s settings) settings { s.VerifyChecksums = on; return s })
-				a.restartNode()
-			},
-			Label:  l.VerifyChecksums(),
-			TestID: "settings-verify-checksums",
+			Checked:  func() bool { return a.settings.Get().VerifyChecksums },
+			OnChange: a.setVerifyChecksums,
+			Label:    l.VerifyChecksums(),
+			TestID:   "settings-verify-checksums",
 		}),
 		folder,
 		a.settingsAction(cx, l.UseDefaultFolder(), func() bool {
@@ -333,11 +329,39 @@ func (a *app) receiveSettings(cx *core.Scope) core.Node {
 	})
 }
 
+// chooseSendFolder asks for reading only. Nothing in this folder is selected yet.
+func (a *app) chooseSendFolder() {
+	options := core.PickDirectoriesOptions{Limit: 1, Persist: true, Start: a.settings.GetUntracked().SendFolder}
+	a.cx.PickDirectories(options, func(dirs []core.Directory, err error) {
+		switch {
+		case err != nil:
+			a.toastError(locales.SendFolder(a.cx), err.Error())
+		case len(dirs) == 0:
+			return
+		case dirs[0].Token == "":
+			a.toastError(locales.SendFolder(a.cx), locales.ChooseFolderUnavailable(a.cx))
+		default:
+			a.setSendFolder(dirs[0])
+			a.toast(locales.SettingsSaved(a.cx))
+		}
+	})
+}
+
+func (a *app) setSendFolder(folder core.Directory) {
+	old := a.settings.GetUntracked().SendFolder
+	a.settings.Update(func(s settings) settings {
+		s.SendFolder, s.SendFolderName = folder.Token, folder.Name
+		return s
+	})
+	a.releaseUnusedFolder(old)
+}
+
 // chooseReceiveDir lets the user pick where received files go. Android's picked folder has no path, so there the app keeps a grant to write into it across restarts.
 func (a *app) chooseReceiveDir() {
 	options := core.PickDirectoriesOptions{Limit: 1}
 	if a.cx.Env().OS() == core.OSAndroid {
 		options.Persist, options.Write = true, true
+		options.Start = strings.TrimPrefix(a.settings.GetUntracked().ReceiveFolder, "rw:")
 	}
 	a.cx.PickDirectories(options, func(dirs []core.Directory, err error) {
 		if err != nil {
@@ -355,9 +379,7 @@ func (a *app) chooseReceiveDir() {
 			a.setReceiveDir("", dir)
 		default:
 			// A runtime without writable folder grants, or one the system refused.
-			if dir.Token != "" {
-				a.cx.ReleaseDirectory(dir.Token, func(error) {})
-			}
+			a.releaseUnusedFolder(dir.Token)
 			a.toastError(locales.ReceiveFolder(a.cx), locales.ChooseFolderUnavailable(a.cx))
 			return
 		}
@@ -367,14 +389,22 @@ func (a *app) chooseReceiveDir() {
 
 // setReceiveDir makes received files go to path, or to folder when it has a token, or to the default when neither is set, releasing the grant of a folder picked before.
 func (a *app) setReceiveDir(path string, folder core.Directory) {
-	if old := a.settings.GetUntracked().ReceiveFolder; old != "" && old != folder.Token {
-		a.cx.ReleaseDirectory(old, func(error) {})
-	}
+	old := a.settings.GetUntracked().ReceiveFolder
 	a.receiveFolder = folder
 	a.settings.Update(func(s settings) settings {
 		s.ReceiveDir, s.ReceiveFolder, s.ReceiveFolderName = path, folder.Token, folder.Name
 		return s
 	})
+	a.releaseUnusedFolder(old)
+}
+
+// Android releases the whole tree grant, even when NSGo has marked just one token writable.
+func (a *app) releaseUnusedFolder(token string) {
+	s := a.settings.GetUntracked()
+	uri := strings.TrimPrefix(token, "rw:")
+	if uri != "" && uri != s.SendFolder && uri != strings.TrimPrefix(s.ReceiveFolder, "rw:") {
+		a.cx.ReleaseDirectory(token, func(error) {})
+	}
 }
 
 // reopenReceiveFolder reopens the picked receive folder's grant, saving the token the platform refreshed. A folder that fails to reopen stays unwritable, and receiving asks the user to pick it again.

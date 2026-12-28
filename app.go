@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -39,10 +40,14 @@ type settings struct {
 	VerifyChecksums bool               `json:"verifyChecksums"`
 	Locale          string             `json:"locale"`
 	Appearance      string             `json:"appearance"`
+	DynamicColorOff bool               `json:"dynamicColorOff,omitempty"`
 	StatsOff        bool               `json:"statsOff"`
 	// ReceiveFolder is the token of a picked receive folder that has no path, as Android's document trees, and ReceiveFolderName its name. It takes precedence over ReceiveDir.
 	ReceiveFolder     string `json:"receiveFolder,omitempty"`
 	ReceiveFolderName string `json:"receiveFolderName,omitempty"`
+	// Android's read-only tree grant is a starting point for the picker, never a selection.
+	SendFolder     string `json:"sendFolder,omitempty"`
+	SendFolderName string `json:"sendFolderName,omitempty"`
 }
 
 // transferFile is one file of a transfer.
@@ -249,11 +254,24 @@ func newApp(cx *core.Scope) *app {
 		}
 	}
 
-	cx.SetTheme(appTheme())
+	theme := appTheme(cx)
+	android := cx.Env().OS() == core.OSAndroid
+	theme.Dynamic = android && !s.DynamicColorOff
+	cx.SetTheme(theme)
+	if android {
+		// A transient indicator leaves trailing actions clear of the
+		// Android driver's always-on drag handle.
+		base.SetScrollbarTheme(cx, ui.ScrollbarTheme(cx))
+	}
 	a.applyPreferences(cx, s)
 	a.installMenu(cx)
 	cx.Effect(func() {
 		next := a.settings.Get()
+		if dynamic := android && !next.DynamicColorOff; dynamic != theme.Dynamic {
+			theme = theme.Clone()
+			theme.Dynamic = dynamic
+			cx.SetTheme(theme)
+		}
 		a.alias.Store(next.Alias)
 		a.pin.Store(next.ReceivePIN)
 		saveJSON(cx.Storage(), "settings", next)

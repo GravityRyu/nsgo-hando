@@ -5,6 +5,13 @@ version: 0.2026.2
 dev:
   target: native
 
+icon:
+  android:
+    png: assets/android/play.png
+    foreground: assets/android/foreground.png
+    background: "#143F35"
+    monochrome: assets/android/monochrome.png
+
 # The packages the README offers, which a Mac with Xcode builds.
 build:
   output: dist

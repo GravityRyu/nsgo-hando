@@ -14,10 +14,11 @@ Hando is an NSGo app whose screens are Go components and signals, with the Local
 | `archive.go` | Packing a folder received on iOS into one zip. |
 | `transfers.go` | Active and finished transfer cards, history, cancel, opening and sharing what arrived. |
 | `settings.go` | The settings page and the receiver's restart when its network settings change. |
+| `android_settings.go`, `android_views.go`, `android_dialogs.go`, `android_transfers.go` | Android preference rows and editors, device and empty states, shared Material sheets and transfer cards. |
 | `ui.go` | The desktop sidebar shell, the phone shell, the header actions, overlays and shared visuals. |
 | `menu.go` | The macOS menu bar. |
 | `stats.go` | Anonymous usage statistics sent to Umami. |
-| `theme.go` | The light and dark palette. |
+| `theme.go` | Light and dark colors, Android system color roles and the fallback green palette. |
 | `internal/localsend` | Protocol v2.2: identity and mutual TLS, HTTP client, receiver, IPv4 discovery, receive-path planning and file writing. |
 | `locales/` | English and Simplified Chinese catalogs and the code `nsgo i18n` writes. |
 | `docs/public/` | The user guide in English and Chinese, which [nsgo.dev](https://nsgo.dev/hando/docs/) publishes from `main`. |
@@ -51,6 +52,7 @@ Hando is an NSGo app whose screens are Go components and signals, with the Local
 - `cx.DataDir()/identity`: the certificate, its key and the HTTP-mode fingerprint. Tests and hosts without a data folder use a temporary folder.
 - Received files: the chosen folder, else `Downloads/Hando` on desktops and `DataDir/Received` elsewhere.
 - A folder picked on Android has no path. Settings keep its write grant's token, reopened at start, and the receiver writes through it as a `localsend.Folder`. A grant that no longer writes declines transfers and asks the user to pick the folder again.
+- The Android send folder is a separate read grant. The app reopens it before each pick and passes its tree URI as the initial location. Only the user's selection enters the send queue. The two settings may share a tree, so Hando releases it after both stop using it.
 - In memory: the discovered devices, the current transfers, the incoming request and the send jobs waiting for a PIN. None is shared with the protocol package.
 
 ## Verification

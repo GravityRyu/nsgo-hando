@@ -40,7 +40,7 @@ func (a *app) incomingDialog(cx *core.Scope) core.Node {
 		}
 		req := inc.Req
 		l := locales.For(cx)
-		return ui.Dialog{
+		dialog := ui.Dialog{
 			Open: func() bool { return a.incoming.Get() != nil },
 			OnOpenChange: func(open bool, _ base.Reason) {
 				if !open {
@@ -59,6 +59,12 @@ func (a *app) incomingDialog(cx *core.Scope) core.Node {
 			},
 			TestID: "incoming-dialog",
 		}
+		if cx.Env().OS() == core.OSAndroid {
+			dialog.Description = l.IncomingDetail(len(req.Files), formatBytes(req.Total))
+			dialog.Children = []core.Node{a.incomingBody(cx)}
+			return materialDialog(cx, dialog)
+		}
+		return dialog
 	}}
 }
 
@@ -71,6 +77,18 @@ func (a *app) incomingBody(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	l := locales.For(cx)
 	req := inc.Req
+	android := cx.Env().OS() == core.OSAndroid
+	favorite := ui.IconButton{Icon: lucide.Star, Tint: func() core.Color {
+		if a.favoriteTracked(req.Sender.Fingerprint) {
+			return colors.Accent()
+		}
+		return colors.Faint()
+	}, Size: 26, IconSize: 15, LabelFunc: func() string {
+		if a.favoriteTracked(req.Sender.Fingerprint) {
+			return l.Unfavorite()
+		}
+		return l.Favorite()
+	}, OnPress: func() { a.toggleFavorite(req.Sender) }, TestID: "incoming-favorite"}
 	sender := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Padding: core.Symmetric(8, 10),
 		CornerRadius: 10}, StyleFunc: ui.Filled(colors.Inset), Children: []core.Node{
 		deviceTile(cx, deviceIcon(req.Sender), true, 36),
@@ -79,18 +97,15 @@ func (a *app) incomingBody(cx *core.Scope) core.Node {
 			core.Text{Content: deviceTypeLabel(cx, req.Sender.DeviceType) + " · " + req.Sender.IP, MaxLines: 1, Style: core.Style{FontSize: 11},
 				StyleFunc: ui.Colored(colors.Muted)},
 		}},
-		ui.IconButton{Icon: lucide.Star, Tint: func() core.Color {
-			if a.favoriteTracked(req.Sender.Fingerprint) {
-				return colors.Accent()
-			}
-			return colors.Faint()
-		}, Size: 26, IconSize: 15, LabelFunc: func() string {
-			if a.favoriteTracked(req.Sender.Fingerprint) {
-				return l.Unfavorite()
-			}
-			return l.Favorite()
-		}, OnPress: func() { a.toggleFavorite(req.Sender) }, TestID: "incoming-favorite"},
+		favorite,
 	}}
+	if android {
+		favorite.Selected = func() bool { return a.favoriteTracked(req.Sender.Fingerprint) }
+		sender.Style.CornerRadius = 20
+		sender.Children = []core.Node{ui.IconOf(deviceIcon(req.Sender), 24, colors.Accent),
+			materialFileLabel(cx, req.Sender.Alias, deviceTypeLabel(cx, req.Sender.DeviceType)+" · "+req.Sender.IP),
+			androidFavorite(cx, favorite)}
+	}
 	rows := make([]core.Node, 0, len(req.Files))
 	for _, f := range req.Files {
 		file := f
@@ -98,6 +113,28 @@ func (a *app) incomingBody(cx *core.Scope) core.Node {
 		detail := formatBytes(file.Size)
 		if file.Preview != "" && strings.HasPrefix(file.FileType, "text/") {
 			detail = file.Preview
+		}
+		if android {
+			checked := func() bool {
+				current := a.incoming.Get()
+				return current != nil && current.Selected[file.ID]
+			}
+			rows = append(rows, core.View{TestID: "incoming-file-" + file.ID, StyleFunc: func() core.Style {
+				s := core.Style{CornerRadius: 16}
+				if checked() {
+					s.Background = materialColors(cx).SurfaceContainerHighest
+				}
+				if !cx.Env().ReduceMotion() {
+					s.Transition = core.Transition{Duration: 160 * time.Millisecond, Easing: core.EaseOut, Properties: core.TransitionBackground}
+				}
+				return s
+			}, Children: []core.Node{
+				ui.Checkbox{Checked: checked, Label: file.FileName, TestID: "incoming-check",
+					Style:    core.Style{MinHeight: core.Pt(64), Padding: core.Symmetric(10, 16), Gap: 12, CornerRadius: 16},
+					OnChange: func(checked bool) { a.toggleIncoming(file.ID, checked) },
+					Children: []core.Node{materialFileLabel(cx, file.FileName, detail), ui.IconOf(fileIcon(file.FileName, file.FileType), 22, colors.Muted)}},
+			}})
+			continue
 		}
 		rows = append(rows, core.View{TestID: "incoming-file-" + file.ID, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8,
 			Padding: core.Symmetric(4, 2)}, Children: []core.Node{
@@ -109,6 +146,18 @@ func (a *app) incomingBody(cx *core.Scope) core.Node {
 				core.Text{Content: detail, MaxLines: 1, Style: core.Style{FontSize: 11}, StyleFunc: ui.Colored(colors.Muted)},
 			}},
 		}})
+	}
+	if android {
+		return core.View{Style: core.Style{Gap: 12}, Children: []core.Node{
+			sender,
+			core.Text{ContentFunc: func() string {
+				if n := a.selectedIncomingCount(); n > 0 {
+					return l.SelectedCount(itoa(n), itoa(len(req.Files)))
+				}
+				return l.IncomingEmpty()
+			}, Style: core.Style{FontSize: 14, LineHeight: 20, FontWeight: ui.Medium}, StyleFunc: ui.Colored(colors.Accent)},
+			core.View{Style: core.Style{Gap: 4}, Children: rows},
+		}}
 	}
 	return core.View{Style: core.Style{Gap: 10, MinWidth: core.Pt(340), MaxWidth: core.Pt(560)}, Children: []core.Node{
 		sender,
@@ -175,10 +224,12 @@ func (a *app) selectedIncomingIDs() []string {
 // acceptIncoming answers the open request with its checked files.
 func (a *app) acceptIncoming() {
 	inc := a.incoming.Get()
-	if inc == nil {
+	// An empty ID list means "all" to Quick Save. Capture the user's
+	// selection before dismissing the dialog and keep an empty choice open.
+	ids := a.selectedIncomingIDs()
+	if inc == nil || len(ids) == 0 {
 		return
 	}
-	ids := a.selectedIncomingIDs()
 	a.incoming.Set(nil)
 	a.acceptIncomingRequest(inc.Req, ids)
 }

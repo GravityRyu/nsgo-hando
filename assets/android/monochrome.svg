@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 108 108">
+  <defs>
+    <mask id="gap">
+      <rect width="108" height="108" fill="white"/>
+      <rect x="44" y="43.5" width="37" height="36" rx="10" transform="rotate(9 62.5 61.5)" fill="black"/>
+    </mask>
+    <mask id="arrow">
+      <rect width="108" height="108" fill="white"/>
+      <path fill="black" d="M60 53 H69 Q71 53 71 55 V64 Q71 66.5 69.2 64.7 L66.7 62.2
+        L59.3 69.6 Q58.2 70.7 57.1 69.6 L53.9 66.4 Q52.8 65.3 53.9 64.2
+        L61.3 56.8 L59 54.5 Q57.5 53 60 53 Z"/>
+    </mask>
+  </defs>
+  <g mask="url(#gap)">
+    <rect x="29.5" y="31" width="32" height="31" rx="7.5" transform="rotate(-9 45.5 46.5)" fill="white"/>
+  </g>
+  <g mask="url(#arrow)">
+    <rect x="46.5" y="46" width="32" height="31" rx="7.5" transform="rotate(9 62.5 61.5)" fill="white"/>
+  </g>
+</svg>

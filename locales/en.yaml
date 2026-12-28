@@ -24,6 +24,9 @@ send: Send
 sendTo: Send to {name}
 chooseFiles: Choose files
 chooseFolder: Choose folder
+sendFilesLabel: Files
+sendFolderLabel: Folder
+scanningFolder: Reading folder…
 addMessage: Message
 messagePlaceholder: Write a message…
 noFilesYet: No files chosen yet
@@ -45,6 +48,7 @@ incomingDetail: "{count, plural, one {1 file · {size}} other {# files · {size}
 incomingQuestion: Accept the transfer?
 incomingEmpty: No files selected.
 acceptSelected: Accept selected
+selectedCount: "{selected} of {total} selected"
 pinTitle: Enter PIN
 pinDescription: "{name} requires a PIN to receive files."
 pinPlaceholder: PIN
@@ -80,14 +84,22 @@ deviceTypeServer: Server
 settingsNetwork: Network
 settingsNetworkDetail: Where other devices reach this one.
 port: Port
+portInvalid: Enter a port from 1 to 65535.
 portDetail: LocalSend devices use 53317 by default. Both devices must use the same port.
 encryption: Encryption
 encryptionDetail: HTTPS encrypts transfers. Turn it off to work with older setups.
 encryptionOn: On (HTTPS)
 encryptionOff: Off (HTTP)
 pin: Receive PIN
+pinEnabled: PIN required
 pinDetail: Ask senders for this PIN before they can send files. Leave empty for none.
 receivePinPlaceholder: None
+settingsFolders: Folders
+sendFolder: Choose files from
+sendFolderDefault: System default
+resetSendFolder: Reset send folder
+resetReceiveFolder: Reset receive folder
+sendFolderLost: Hando can no longer open this folder. Choose it again in Settings.
 settingsReceiving: Receiving
 settingsReceivingDetail: Where and how received files are saved.
 quickSave: Quick save
@@ -101,6 +113,9 @@ verifyChecksumsDetail: Reject a file whose SHA-256 does not match what the sende
 settingsAppearance: Appearance
 settingsAppearanceDetail: How the app looks and speaks.
 theme: Appearance
+colorMode: Theme
+dynamicColor: Dynamic color
+dynamicColorDetail: Use system colors
 themeSystem: Follow system
 themeLight: Light
 themeDark: Dark
@@ -117,6 +132,7 @@ version: Version
 fingerprint: Fingerprint
 serverErrorTitle: The receiver could not start
 serverRunning: Receiving on {address}
+serverReady: Ready to receive · Port {port}
 serverStopped: Receiver is off
 apply: Apply
 
